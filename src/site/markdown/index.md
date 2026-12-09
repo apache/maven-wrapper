@@ -150,6 +150,19 @@ For snapshot versions, you can use URLs like:
 distributionUrl=https://repository.apache.org/content/repositories/snapshots/org/apache/maven/apache-maven/4.1.0-SNAPSHOT/apache-maven-4.1.0-20250710.120440-1-bin.zip
 ```
 
+## Using Maven Daemon
+
+To use [Maven Daemon (`mvnd`)](https://maven.apache.org/tools/mvnd.html), generate
+the wrapper with `-Dtype=only-script` and set `-Dmvnd` to the desired version:
+
+```bash
+mvn wrapper:wrapper -Dtype=only-script -Dmvnd=1.0.3
+```
+
+The plugin records the Maven Daemon distribution URL in
+`.mvn/wrapper/maven-wrapper.properties`. Run `./mvnw` or `mvnw.cmd` as usual. The
+wrapper downloads and runs `mvnd` without a separate installation.
+
 ## Using Basic Authentication for Distribution Download
 
 To download Maven from a location that requires Basic Authentication you have 2
