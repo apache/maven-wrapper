@@ -211,7 +211,7 @@ public class CommandLineParser {
     }
 
     private static String join(Collection<?> things, String separator) {
-        StringBuffer buffer = new StringBuffer();
+        StringBuilder buffer = new StringBuilder();
         boolean first = true;
 
         if (separator == null) {
