@@ -27,7 +27,8 @@ properties = new File(basedir,'.mvn/wrapper/maven-wrapper.properties')
 assert properties.exists()
 assert properties.text.contains('wrapperSha512Sum=00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000')
 
-log = new File(basedir, 'build.log').text
+// PowerShell wraps Write-Error output at the console width
+log = new File(basedir, 'build.log').text.replaceAll(/\s+/, ' ')
 // check "mvn wrapper:wrapper" output
 assert log.contains('Error: Failed to validate Maven wrapper SHA-512, your Maven wrapper might be compromised.')
 assert !log.contains('shasum:')
