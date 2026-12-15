@@ -48,6 +48,8 @@ under the License.
             </arguments>
             <environmentVariables>
               <MVNW_VERBOSE>true</MVNW_VERBOSE>
+              <!-- a fresh install: checksums are checked while installing -->
+              <MAVEN_USER_HOME>${project.build.directory}/m2</MAVEN_USER_HOME>
             </environmentVariables>
           </configuration>
         </plugin>

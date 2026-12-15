@@ -26,6 +26,9 @@ under the License.
 
 # Maven Wrapper Jar
 
-Maven Wrapper Jar downloads Maven distribution if not already in cache, installs it, then launches Maven: Maven distributions installed by Maven Wrapper are stored under `~/.m2/wrapper/dists` by default.
+Maven Wrapper Jar holds a single class, `org.apache.maven.wrapper.DistributionInstaller`: it downloads a Maven
+distribution and installs it under `~/.m2/wrapper/dists`, handling proxies, credentials and checksums.
 
-Maven Wrapper is called by [`mvnw`/`mvnw.cmd` scripts](../maven-wrapper-distribution/) that need to be installed in the project source tree and called instead of `mvn`/`mvn.cmd`.
+The [`mvnw`/`mvnw.cmd` scripts](../maven-wrapper-distribution/) run it the first time a Maven version is needed,
+then run the `mvn`/`mvn.cmd` scripts of the installed distribution. With the `bin` type they take it from
+`.mvn/wrapper/maven-wrapper.jar`; with the `only-script` type they carry its source and compile it.
