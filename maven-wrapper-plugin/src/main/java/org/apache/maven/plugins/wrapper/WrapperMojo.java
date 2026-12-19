@@ -90,15 +90,13 @@ public class WrapperMojo extends AbstractMojo {
      * Options are:
      *
      * <dl>
-     *   <dt>script</dt>
-     *   <dd>only mvnw scripts</dd>
-     *   <dt>bin</dt>
-     *   <dd>precompiled and packaged code</dd>
-     *   <dt>source</dt>
-     *   <dd>Java source code, will be compiled on the fly</dd>
      *   <dt>only-script (default)</dt>
-     *   <dd>the new lite implementation of mvnw/mvnw.cmd scripts downloads the maven directly and skips maven-wrapper.jar - since 3.2.0</dd>
+     *   <dd>only the mvnw/mvnw.cmd scripts: they compile the downloader they contain, which needs a JDK - since 3.2.0</dd>
+     *   <dt>bin</dt>
+     *   <dd>the same scripts, plus the downloader pre-built in .mvn/wrapper/maven-wrapper.jar, so a JRE is enough</dd>
      * </dl>
+     *
+     * The {@code script} and {@code source} types are not supported anymore: use {@code only-script} instead.
      *
      * If {@code -Dtype={type}} is not explicitly provided, then {@code distributionType} from
      * {@code .mvn/wrapper/maven-wrapper.properties} is used, if it exists.
@@ -129,6 +127,15 @@ public class WrapperMojo extends AbstractMojo {
     private String wrapperSha256Sum;
 
     /**
+     * The expected SHA-512 checksum of the <i>maven-wrapper.jar</i> that is
+     * to be used to load Maven distribution.
+     *
+     * @since 3.4.0
+     */
+    @Parameter(property = "wrapperSha512Sum")
+    private String wrapperSha512Sum;
+
+    /**
      * The expected SHA-256 checksum of the Maven distribution that is
      * executed by the installed wrapper.
      *
@@ -138,20 +145,32 @@ public class WrapperMojo extends AbstractMojo {
     private String distributionSha256Sum;
 
     /**
-     * Determines if the Maven distribution should be downloaded
-     * on every execution of the Maven wrapper.
+     * The expected SHA-512 checksum of the Maven distribution that is
+     * executed by the installed wrapper.
+     *
+     * @since 3.4.0
+     */
+    @Parameter(property = "distributionSha512Sum")
+    private String distributionSha512Sum;
+
+    /**
+     * Not supported anymore, ignored: to download the Maven distribution again, delete it from
+     * {@code ~/.m2/wrapper/dists}.
      *
      * @since 3.2.0
+     * @deprecated ignored, the wrapper scripts do not support it anymore
      */
+    @Deprecated
     @Parameter(defaultValue = "false", property = "alwaysDownload")
     private boolean alwaysDownload;
 
     /**
-     * Determines if the Maven distribution should be unpacked
-     * on every execution of the Maven wrapper.
+     * Not supported anymore, ignored.
      *
      * @since 3.2.0
+     * @deprecated ignored, the wrapper scripts do not support it anymore
      */
+    @Deprecated
     @Parameter(defaultValue = "false", property = "alwaysUnpack")
     private boolean alwaysUnpack;
 
@@ -206,9 +225,10 @@ public class WrapperMojo extends AbstractMojo {
             distributionType = determineDistributionType(wrapperDir);
         }
 
-        if (mvndVersion != null && !mvndVersion.isEmpty() && !TYPE_ONLY_SCRIPT.equals(distributionType)) {
-            throw new MojoExecutionException("maven-wrapper with type=" + distributionType
-                    + " cannot work with mvnd, please set type to '" + TYPE_ONLY_SCRIPT + "'.");
+        checkSupportedType(distributionType);
+        if (alwaysDownload || alwaysUnpack) {
+            getLog().warn("alwaysDownload and alwaysUnpack are not supported anymore and ignored: to download the"
+                    + " Maven distribution again, delete it from ~/.m2/wrapper/dists.");
         }
 
         mavenVersion = getVersion(mavenVersion, Maven.class, "org.apache.maven/maven-core");
@@ -220,6 +240,14 @@ public class WrapperMojo extends AbstractMojo {
         cleanup(wrapperDir);
         unpack(artifact, baseDir);
         replaceProperties(wrapperVersion, wrapperDir);
+    }
+
+    static void checkSupportedType(String type) throws MojoExecutionException {
+        if ("script".equals(type) || "source".equals(type)) {
+            throw new MojoExecutionException("maven-wrapper type=" + type + " is not supported anymore. Please use"
+                    + " -Dtype=" + TYPE_ONLY_SCRIPT + " instead: it needs no binary files either, or -Dtype=bin"
+                    + " to keep maven-wrapper.jar so that a JRE is enough to download Maven.");
+        }
     }
 
     private String determineDistributionType(final Path wrapperDir) {
@@ -322,9 +350,6 @@ public class WrapperMojo extends AbstractMojo {
                     + mavenVersion + "-bin.zip";
         }
 
-        String wrapperUrl = repoUrl + "/org/apache/maven/wrapper/maven-wrapper/" + wrapperVersion + "/maven-wrapper-"
-                + wrapperVersion + ".jar";
-
         Path wrapperPropertiesFile = targetFolder.resolve("maven-wrapper.properties");
 
         getLog().info("Configuring .mvn/wrapper/maven-wrapper.properties to use "
@@ -341,19 +366,16 @@ public class WrapperMojo extends AbstractMojo {
                         .append(distributionSha256Sum)
                         .append(System.lineSeparator());
             }
-            if (!distributionType.equals(TYPE_ONLY_SCRIPT)) {
-                out.append("wrapperUrl=").append(wrapperUrl).append(System.lineSeparator());
+            if (distributionSha512Sum != null) {
+                out.append("distributionSha512Sum=")
+                        .append(distributionSha512Sum)
+                        .append(System.lineSeparator());
             }
             if (wrapperSha256Sum != null) {
                 out.append("wrapperSha256Sum=").append(wrapperSha256Sum).append(System.lineSeparator());
             }
-            if (alwaysDownload) {
-                out.append("alwaysDownload=")
-                        .append(String.valueOf(Boolean.TRUE))
-                        .append(System.lineSeparator());
-            }
-            if (alwaysUnpack) {
-                out.append("alwaysUnpack=").append(String.valueOf(Boolean.TRUE)).append(System.lineSeparator());
+            if (wrapperSha512Sum != null) {
+                out.append("wrapperSha512Sum=").append(wrapperSha512Sum).append(System.lineSeparator());
             }
         } catch (IOException ioe) {
             throw new MojoExecutionException("Can't create maven-wrapper.properties", ioe);

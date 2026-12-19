@@ -31,5 +31,8 @@ log = new File(basedir, 'build.log').text
 // check "mvn wrapper:wrapper" output
 assert log.contains('Failed to validate Maven distribution SHA-256, your Maven distribution might be compromised.')
 
-// check "mvnw -v" output
-assert log.contains('Apache Maven ')
+// check "mvnw -v" output: the wrong checksum stops it before Maven runs
+assert !log.contains('Apache Maven ')
+// alwaysUnpack=true is ignored now
+assert log.contains('alwaysDownload and alwaysUnpack are not supported anymore and ignored')
+assert !properties.text.contains('alwaysUnpack')

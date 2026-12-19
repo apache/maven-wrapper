@@ -28,30 +28,23 @@ under the License.
 
 ${project.description}
 
-Distributions types share the same base structure:
+Both distribution types contain the same scripts:
 
 ```
 mvnw
 mvnw.cmd
-.mvn/wrapper/maven-wrapper.properties
 ```
 
-but every distribution has specific content to manage different strategies to get [`maven-wrapper.jar`](../maven-wrapper/):
+They run the `mvn`/`mvn.cmd` scripts of the Maven distribution set in `.mvn/wrapper/maven-wrapper.properties`,
+after downloading and installing it on the first run with [the wrapper's Java downloader](../maven-wrapper/):
 
-\- `only-script`: the new lite implementation of `mvnw`/`mvnw.cmd` scripts will download Maven directly with `wget` or `curl` on *nix, or PowerShell on Windows, then exec/call the original `mvn`/`mvn.cmd` scripts of the downloaded maven distribution, skipping `maven-wrapper.jar`.
+\- `only-script` (default): the downloader is embedded in the scripts as source and compiled on the first run,
+which needs a JDK.
 
-\- `script`: `mvnw`/`mvnw.cmd` scripts will download [`maven-wrapper.jar`](../maven-wrapper/) with `wget` or `curl` on *nix, or PowerShell on Windows
-
-\- `bin` (default): no need to download `maven-wrapper.jar` binary, it is directly provided and used from project source tree (if stored in source control):
+\- `bin`: the downloader comes pre-built, so a JRE is enough:
 
 ```
 .mvn/wrapper/maven-wrapper.jar
-```
-
-\- `source`: on *nix, if `wget` and `curl` are not available, the `mvnw` script will compile `MavenWrapperDownloader.java`, then run the class to download [`maven-wrapper.jar`](../maven-wrapper/):
-
-```
-.mvn/wrapper/MavenWrapperDownloader.java
 ```
 
 The distribution can be installed in a project either by unpacking the zip archive by hand, or by using [`wrapper:wrapper`](../maven-wrapper-plugin/).

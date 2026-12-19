@@ -28,32 +28,28 @@ under the License.
   <includeBaseDirectory>false</includeBaseDirectory>
   <files>
     <file>
-      <source>src/resources/only-mvnw.cmd</source>
-      <destName>mvnw.cmd</destName>
+      <source>target/scripts/mvnw.cmd</source>
       <outputDirectory>.</outputDirectory>
       <lineEnding>dos</lineEnding>
       <fileMode>0644</fileMode>
       <filtered>true</filtered>
     </file>
     <file>
-      <source>src/resources/only-mvnwDebug.cmd</source>
-      <destName>mvnwDebug.cmd</destName>
+      <source>src/resources/mvnwDebug.cmd</source>
       <outputDirectory>.</outputDirectory>
       <lineEnding>dos</lineEnding>
       <fileMode>0644</fileMode>
       <filtered>true</filtered>
     </file>
     <file>
-      <source>src/resources/only-mvnw</source>
-      <destName>mvnw</destName>
+      <source>target/scripts/mvnw</source>
       <outputDirectory>.</outputDirectory>
       <lineEnding>unix</lineEnding>
       <fileMode>0755</fileMode>
       <filtered>true</filtered>
     </file>
     <file>
-      <source>src/resources/only-mvnwDebug</source>
-      <destName>mvnwDebug</destName>
+      <source>src/resources/mvnwDebug</source>
       <outputDirectory>.</outputDirectory>
       <lineEnding>unix</lineEnding>
       <fileMode>0755</fileMode>

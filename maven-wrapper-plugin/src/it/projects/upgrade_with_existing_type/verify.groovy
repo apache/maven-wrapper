@@ -35,3 +35,4 @@ assert props.distributionType.equals("bin")
 
 // Assert that distribution URL was updated to version specified via '-Dmaven='
 assert props.distributionUrl.endsWith("/org/apache/maven/apache-maven/3.9.6/apache-maven-3.9.6-bin.zip")
+assert !props.containsKey('wrapperUrl')
