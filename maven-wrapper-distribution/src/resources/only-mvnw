@@ -81,9 +81,16 @@ set_java_home() {
 # hash string like Java String::hashCode
 hash_string() {
   str="${1:-}" h=0
+  ascii=' !"#$%&'"'"'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~'
   while [ -n "$str" ]; do
     char="${str%"${str#?}"}"
-    h=$(((h * 31 + $(LC_CTYPE=C printf %d "'$char")) % 4294967296))
+    prefix="${ascii%%"$char"*}"
+    if [ "$prefix" != "$ascii" ]; then
+      code=$((${#prefix} + 32))
+    else
+      code=$(LC_CTYPE=C printf %d "'$char")
+    fi
+    h=$(((h * 31 + code) % 4294967296))
     str="${str#?}"
   done
   printf %x\\n $h
