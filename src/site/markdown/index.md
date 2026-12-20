@@ -128,7 +128,7 @@ wrappers read are not supported anymore either: `mvnw` warns about the propertie
 
 If your Maven repository is password protected you can specify your username via
 the environment variable `MVNW_USERNAME` and the password via the environment
-variable `MVNW_PASSWORD`.
+variable `MVNW_PASSWORD`, or keep them in a `.netrc` file (see below).
 
 ## Using a Different Version of Maven
 
@@ -208,6 +208,12 @@ options:
 
 2. add user and password to the distributionUrl like that:
 `distributionUrl=https://username:password@<yourserver>/maven2/org/apache/maven/apache-maven/3.2.1/apache-maven-3.2.1-bin.zip`
+
+    or
+
+3. add a `machine <yourserver> login <username> password <password>` entry to the file
+   the `NETRC` environment variable names, else to `~/.netrc` (on Windows `~/_netrc` too),
+   like curl and wget read it. It is used only when neither of the above is set.
 
 The credentials are sent right away (so repositories that answer `404` instead of `401`
 to anonymous requests work too), and only to the host of the `distributionUrl`: never to

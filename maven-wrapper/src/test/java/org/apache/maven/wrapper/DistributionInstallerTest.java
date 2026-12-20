@@ -95,6 +95,30 @@ class DistributionInstallerTest {
     }
 
     @Test
+    void netrcMachineEntryWinsOverDefaultAndMacrosAreSkipped() throws Exception {
+        Path netrc = tmp.resolve(".netrc");
+        Files.write(
+                netrc,
+                ("# comment\n"
+                                + "machine other.example login nope password nope\n"
+                                + "macdef init\n"
+                                + "machine repo.example login trap password trap\n"
+                                + "\n"
+                                + "machine REPO.example\n"
+                                + "  login alice account x\n"
+                                + "  password s3cret\n"
+                                + "default login anon password guest\n")
+                        .getBytes(StandardCharsets.UTF_8));
+
+        java.net.PasswordAuthentication auth = DistributionInstaller.netrc(netrc, "repo.example");
+        assertEquals("alice", auth.getUserName());
+        assertEquals("s3cret", new String(auth.getPassword()));
+        assertEquals(
+                "anon", DistributionInstaller.netrc(netrc, "elsewhere.example").getUserName());
+        assertNull(DistributionInstaller.netrc(tmp.resolve("missing"), "repo.example"));
+    }
+
+    @Test
     void httpErrorFailsWithoutLeakingCredentials() throws Exception {
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/", exchange -> {

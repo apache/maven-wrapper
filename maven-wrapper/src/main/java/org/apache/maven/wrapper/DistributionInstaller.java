@@ -27,6 +27,7 @@ import javax.net.ssl.TrustManagerFactory;
 import javax.net.ssl.X509TrustManager;
 import javax.xml.parsers.DocumentBuilderFactory;
 
+import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
@@ -191,8 +192,8 @@ public final class DistributionInstaller {
      *   JDK default proxy selector.</li>
      *   <li>Proxy auth: from {@code settings.xml} (not encrypted), else {@code user:pass@} in the proxy env var, else
      *   {@code -Dhttps.proxyUser}/{@code -Dhttp.proxyUser}; Basic is also enabled for HTTPS tunnels then.</li>
-     *   <li>Server auth: {@code MVNW_USERNAME}/{@code MVNW_PASSWORD}, else {@code user:pass@} in the URL; sent as Basic
-     *   up front, and only to the host of the original URL (never to a redirect target on another host).</li>
+     *   <li>Server auth: {@code MVNW_USERNAME}/{@code MVNW_PASSWORD}, else {@code user:pass@} in the URL, else the
+     *   entry for the host in {@code $NETRC}, {@code ~/.netrc} or (on Windows) {@code ~/_netrc}; sent as Basic up front, and only to the host of the original URL (never to a redirect target on another host).</li>
      * </ul>
      */
     public static void download(URI url, Path destination, String userAgent) throws IOException {
@@ -833,7 +834,85 @@ public final class DistributionInstaller {
         if (user != null && !user.isEmpty() && password != null && !password.isEmpty()) {
             return new PasswordAuthentication(user, password.toCharArray());
         }
-        return url.getRawUserInfo() == null ? null : credentials(url.getRawUserInfo());
+        if (url.getRawUserInfo() != null) {
+            return credentials(url.getRawUserInfo());
+        }
+        String netrc = env("NETRC", null);
+        if (netrc != null) {
+            return netrc(Paths.get(netrc), url.getHost());
+        }
+        Path home = Paths.get(System.getProperty("user.home"));
+        Path file = home.resolve(".netrc");
+        if (!Files.isRegularFile(file) && File.separatorChar == '\\') {
+            file = home.resolve("_netrc");
+        }
+        return netrc(file, url.getHost());
+    }
+
+    /**
+     * The {@code login}/{@code password} of the {@code machine} entry for {@code host} in a netrc file, else of its
+     * {@code default} entry, else {@code null}; also {@code null} if the file cannot be read.
+     */
+    // ponytail: whitespace-separated tokens only, no curl-style quoted values; add them if someone needs spaces
+    static PasswordAuthentication netrc(Path file, String host) {
+        if (host == null || !Files.isRegularFile(file)) {
+            return null;
+        }
+        List<String> lines;
+        try {
+            lines = Files.readAllLines(file, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            System.err.println("Warning: cannot read " + file + ": " + e.getMessage());
+            return null;
+        }
+        List<String> tokens = new ArrayList<>();
+        boolean inMacro = false;
+        for (String line : lines) {
+            if (inMacro) {
+                inMacro = !line.trim().isEmpty(); // a macro body ends at the first empty line
+                continue;
+            }
+            for (String token : line.trim().split("\\s+")) {
+                if (token.startsWith("#")) {
+                    break;
+                }
+                if (!token.isEmpty()) {
+                    tokens.add(token);
+                }
+            }
+            if (!tokens.isEmpty() && "macdef".equals(tokens.get(Math.max(0, tokens.size() - 2)))) {
+                inMacro = true;
+            }
+        }
+        PasswordAuthentication fallback = null;
+        for (int i = 0; i < tokens.size(); ) {
+            String token = tokens.get(i++);
+            boolean machine = "machine".equals(token);
+            if (!machine && !"default".equals(token)) {
+                continue;
+            }
+            boolean matches = !machine || (i < tokens.size() && host.equalsIgnoreCase(tokens.get(i++)));
+            String login = null;
+            String password = null;
+            while (i + 1 < tokens.size() && !"machine".equals(tokens.get(i)) && !"default".equals(tokens.get(i))) {
+                String key = tokens.get(i++);
+                if ("login".equals(key)) {
+                    login = tokens.get(i++);
+                } else if ("password".equals(key)) {
+                    password = tokens.get(i++);
+                } else if ("account".equals(key) || "macdef".equals(key)) {
+                    i++;
+                }
+            }
+            if (matches && login != null && password != null) {
+                PasswordAuthentication auth = new PasswordAuthentication(login, password.toCharArray());
+                if (machine) {
+                    return auth;
+                }
+                fallback = auth;
+            }
+        }
+        return fallback;
     }
 
     private static PasswordAuthentication credentials(String rawUserInfo) {
