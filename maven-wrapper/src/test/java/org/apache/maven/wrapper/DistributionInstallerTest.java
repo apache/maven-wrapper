@@ -116,6 +116,17 @@ class DistributionInstallerTest {
         assertEquals(
                 "anon", DistributionInstaller.netrc(netrc, "elsewhere.example").getUserName());
         assertNull(DistributionInstaller.netrc(tmp.resolve("missing"), "repo.example"));
+
+        Files.write(
+                netrc,
+                "machine repo.example login \"bob smith\" password \"p a#s\\\"s\\\\\\t\" # comment\n"
+                        .getBytes(StandardCharsets.UTF_8));
+        auth = DistributionInstaller.netrc(netrc, "repo.example");
+        assertEquals("bob smith", auth.getUserName());
+        assertEquals("p a#s\"s\\\t", new String(auth.getPassword()));
+
+        Files.write(netrc, "machine repo.example login bob password \"open".getBytes(StandardCharsets.UTF_8));
+        assertNull(DistributionInstaller.netrc(netrc, "repo.example"));
     }
 
     @Test

@@ -853,36 +853,25 @@ public final class DistributionInstaller {
      * The {@code login}/{@code password} of the {@code machine} entry for {@code host} in a netrc file, else of its
      * {@code default} entry, else {@code null}; also {@code null} if the file cannot be read.
      */
-    // ponytail: whitespace-separated tokens only, no curl-style quoted values; add them if someone needs spaces
     static PasswordAuthentication netrc(Path file, String host) {
         if (host == null || !Files.isRegularFile(file)) {
             return null;
         }
-        List<String> lines;
+        List<String> tokens = new ArrayList<>();
         try {
-            lines = Files.readAllLines(file, StandardCharsets.UTF_8);
+            boolean inMacro = false;
+            for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
+                if (inMacro) {
+                    inMacro = !line.trim().isEmpty(); // a macro body ends at the first empty line
+                    continue;
+                }
+                int before = tokens.size();
+                netrcTokens(line, tokens);
+                inMacro = tokens.size() - before >= 2 && "macdef".equals(tokens.get(tokens.size() - 2));
+            }
         } catch (IOException e) {
             System.err.println("Warning: cannot read " + file + ": " + e.getMessage());
             return null;
-        }
-        List<String> tokens = new ArrayList<>();
-        boolean inMacro = false;
-        for (String line : lines) {
-            if (inMacro) {
-                inMacro = !line.trim().isEmpty(); // a macro body ends at the first empty line
-                continue;
-            }
-            for (String token : line.trim().split("\\s+")) {
-                if (token.startsWith("#")) {
-                    break;
-                }
-                if (!token.isEmpty()) {
-                    tokens.add(token);
-                }
-            }
-            if (!tokens.isEmpty() && "macdef".equals(tokens.get(Math.max(0, tokens.size() - 2)))) {
-                inMacro = true;
-            }
         }
         PasswordAuthentication fallback = null;
         for (int i = 0; i < tokens.size(); ) {
@@ -913,6 +902,47 @@ public final class DistributionInstaller {
             }
         }
         return fallback;
+    }
+
+    /**
+     * Splits a netrc line into tokens like curl: separated by whitespace, a {@code #} starts a comment, and a token in
+     * double quotes may hold whitespace, {@code #} and the escapes {@code \"}, {@code \\}, {@code \n}, {@code \r},
+     * {@code \t}.
+     */
+    private static void netrcTokens(String line, List<String> tokens) throws IOException {
+        int i = 0;
+        while (i < line.length()) {
+            char c = line.charAt(i);
+            if (Character.isWhitespace(c)) {
+                i++;
+            } else if (c == '#') {
+                return;
+            } else if (c == '"') {
+                StringBuilder token = new StringBuilder();
+                for (i++; ; i++) {
+                    if (i >= line.length()) {
+                        throw new IOException("unterminated quoted value");
+                    }
+                    c = line.charAt(i);
+                    if (c == '"') {
+                        i++;
+                        break;
+                    }
+                    if (c == '\\' && i + 1 < line.length()) {
+                        c = line.charAt(++i);
+                        c = c == 'n' ? '\n' : c == 'r' ? '\r' : c == 't' ? '\t' : c;
+                    }
+                    token.append(c);
+                }
+                tokens.add(token.toString());
+            } else {
+                int start = i;
+                while (i < line.length() && !Character.isWhitespace(line.charAt(i))) {
+                    i++;
+                }
+                tokens.add(line.substring(start, i));
+            }
+        }
     }
 
     private static PasswordAuthentication credentials(String rawUserInfo) {
