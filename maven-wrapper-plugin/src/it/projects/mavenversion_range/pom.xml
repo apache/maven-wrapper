@@ -29,6 +29,8 @@ under the License.
 
   <properties>
     <cmd></cmd>
+    <!-- here rather than in test.properties: on the command line, a range needs OS specific quoting -->
+    <maven>[3.6.0,3.6.3]</maven>
   </properties>
 
   <build>

@@ -29,12 +29,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 
 import org.apache.maven.Maven;
-import org.apache.maven.artifact.versioning.VersionRange;
 import org.apache.maven.execution.MavenSession;
 import org.apache.maven.plugin.AbstractMojo;
 import org.apache.maven.plugin.MojoExecutionException;
@@ -52,9 +52,12 @@ import org.eclipse.aether.resolution.ArtifactResolutionException;
 import org.eclipse.aether.resolution.ArtifactResult;
 import org.eclipse.aether.resolution.VersionRangeRequest;
 import org.eclipse.aether.resolution.VersionRangeResolutionException;
+import org.eclipse.aether.util.repository.AuthenticationBuilder;
+import org.eclipse.aether.util.version.GenericVersionScheme;
+import org.eclipse.aether.version.InvalidVersionSpecificationException;
 import org.eclipse.aether.version.Version;
+import org.eclipse.aether.version.VersionConstraint;
 
-import static java.util.Comparator.reverseOrder;
 import static org.apache.maven.shared.utils.logging.MessageUtils.buffer;
 
 /**
@@ -75,8 +78,8 @@ public class WrapperMojo extends AbstractMojo {
 
     /**
      * The version of Maven to require, default value is the Runtime version of Maven.
-     * Can be any valid release above 2.0.9.
-     * Automatic version resolution is supported via {@link VersionRange} such as {@code [3.0,4.0-alpha)}.
+     * Can be any valid release above 2.0.9, or a version constraint such as {@code [3.9,4)}: the highest release
+     * it matches is then looked up in the repository the distribution is downloaded from.
      *
      * @since 3.0.0
      * @see <a href="https://maven.apache.org/pom.html#Dependency_Version_Requirement_Specification">Dependency Version Requirement Specification</a>
@@ -219,7 +222,8 @@ public class WrapperMojo extends AbstractMojo {
                     + " cannot work with mvnd, please set type to '" + TYPE_ONLY_SCRIPT + "'.");
         }
 
-        mavenVersion = resolveMavenVersion(getVersion(mavenVersion, Maven.class, "org.apache.maven/maven-core"));
+        mavenVersion = resolveMavenVersion(
+                getVersion(mavenVersion, Maven.class, "org.apache.maven/maven-core"), getRepository());
         String wrapperVersion = getVersion(null, this.getClass(), "org.apache.maven.plugins/maven-wrapper-plugin");
 
         final Artifact artifact = downloadWrapperDistribution(wrapperVersion);
@@ -314,7 +318,7 @@ public class WrapperMojo extends AbstractMojo {
      * @throws MojoExecutionException if writing fails
      */
     private void replaceProperties(String wrapperVersion, Path targetFolder) throws MojoExecutionException {
-        String repoUrl = getRepoUrl();
+        String repoUrl = getRepository().getUrl();
 
         String finalDistributionUrl;
         if (distributionUrl != null && !distributionUrl.trim().isEmpty()) {
@@ -385,62 +389,85 @@ public class WrapperMojo extends AbstractMojo {
     }
 
     /**
-     * Resolves the actual Maven version to download, given the range in {@link WrapperMojo#mavenVersion}.
-     * If the requested range could not be parsed, the version provided as input is returned.
+     * Resolves a version constraint to the highest release it matches in the given repository.
+     * A plain version is returned as it is, without looking it up.
      *
-     * @param version the Maven version range
-     *
-     * @return the highest release version according to the provided range
      * @see <a href="https://maven.apache.org/pom.html#Dependency_Version_Requirement_Specification">Dependency Version Requirement Specification</a>
      */
-    String resolveMavenVersion(String version) {
+    String resolveMavenVersion(String version, RemoteRepository repository) throws MojoExecutionException {
         try {
-            Artifact artifact = new DefaultArtifact("org.apache.maven:apache-maven:" + version);
-            VersionRangeRequest request = new VersionRangeRequest(
-                    artifact, session.getCurrentProject().getRemotePluginRepositories(), "wrapper");
-
-            List<Version> versions = repositorySystem
+            VersionConstraint constraint = new GenericVersionScheme().parseVersionConstraint(version);
+            if (constraint.getVersion() != null) {
+                return version;
+            }
+        } catch (InvalidVersionSpecificationException e) {
+            throw new MojoExecutionException("Invalid Maven version " + version + ": " + e.getMessage(), e);
+        }
+        Artifact artifact = new DefaultArtifact("org.apache.maven:apache-maven:" + version);
+        VersionRangeRequest request =
+                new VersionRangeRequest(artifact, Collections.singletonList(repository), "wrapper");
+        List<Version> versions;
+        try {
+            versions = repositorySystem
                     .resolveVersionRange(repositorySystemSession, request)
                     .getVersions();
-            versions.sort(reverseOrder());
-
-            return versions.stream()
-                    .map(Version::toString)
-                    .filter(v -> !artifact.setVersion(v).isSnapshot())
-                    .findFirst()
-                    .orElse(version);
         } catch (VersionRangeResolutionException e) {
-            return version;
+            throw new MojoExecutionException(
+                    "Cannot resolve Maven version " + version + " from " + repository.getUrl() + ": " + e.getMessage(),
+                    e);
         }
+        String resolved = versions.stream()
+                .filter(v -> !artifact.setVersion(v.toString()).isSnapshot())
+                .max(Comparator.naturalOrder())
+                .map(Version::toString)
+                .orElseThrow(() -> new MojoExecutionException(
+                        "No Maven release matches " + version + " in " + repository.getUrl()));
+        getLog().info("Resolved Maven version " + version + " to " + resolved);
+        return resolved;
     }
 
     /**
-     * Determine the repository URL to download Wrapper and Maven from.
+     * Determine the repository to download Maven from, and to resolve its version constraint in.
      */
-    private String getRepoUrl() {
+    private RemoteRepository getRepository() {
         // adapt to also support MVNW_REPOURL as supported by mvnw scripts from maven-wrapper
-        String envRepoUrl = System.getenv(MVNW_REPOURL);
-        final String repoUrl = determineRepoUrl(envRepoUrl);
-        getLog().debug("Determined repo URL to use as " + repoUrl);
-        return repoUrl;
+        RemoteRepository repository = determineRepository(System.getenv(MVNW_REPOURL));
+        getLog().debug("Determined repo URL to use as " + repository.getUrl());
+        return repository;
     }
 
     protected String determineRepoUrl(String envRepoUrl) {
+        return determineRepository(envRepoUrl).getUrl();
+    }
+
+    RemoteRepository determineRepository(String envRepoUrl) {
         if (envRepoUrl != null && !envRepoUrl.trim().isEmpty() && envRepoUrl.length() > 4) {
             String repoUrl = envRepoUrl.trim();
             if (repoUrl.endsWith("/")) {
                 repoUrl = repoUrl.substring(0, repoUrl.length() - 1);
             }
             getLog().debug("Using repo URL from " + MVNW_REPOURL + " environment variable.");
-            return repoUrl;
+            // no mirror: MVNW_REPOURL is the URL to use, but with the proxy of settings.xml and
+            // MVNW_USERNAME/MVNW_PASSWORD, as the wrapper uses them to download from it
+            RemoteRepository repository = new RemoteRepository.Builder(DEFAULT_REPO_ID, "default", repoUrl).build();
+            RemoteRepository.Builder builder = new RemoteRepository.Builder(repository)
+                    .setProxy(repositorySystemSession.getProxySelector().getProxy(repository));
+            String username = System.getenv("MVNW_USERNAME");
+            if (username != null && !username.isEmpty()) {
+                builder.setAuthentication(new AuthenticationBuilder()
+                        .addUsername(username)
+                        .addPassword(System.getenv("MVNW_PASSWORD"))
+                        .build());
+            }
+            return builder.build();
         }
 
+        // the mirror of central, with its proxy and authentication
         return repositorySystem
                 .newResolutionRepositories(
                         repositorySystemSession,
                         Collections.singletonList(
                                 new RemoteRepository.Builder(DEFAULT_REPO_ID, "default", DEFAULT_REPO_URL).build()))
-                .get(0)
-                .getUrl();
+                .get(0);
     }
 }

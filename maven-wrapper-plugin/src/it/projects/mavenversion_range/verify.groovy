@@ -31,9 +31,9 @@ wrapperProperties.withInputStream {
     props.load(it)
 }
 
-// Assert that distribution URL was updated to the highest version automatically resolved
-// in the specified range: [3.0,3.10-rc)
-assert props.distributionUrl.endsWith("/org/apache/maven/apache-maven/3.9.16/apache-maven-3.9.16-bin.zip")
+// the highest release in [3.6.0,3.6.3]
+assert props.distributionUrl.endsWith("/org/apache/maven/apache-maven/3.6.3/apache-maven-3.6.3-bin.zip")
 
 def log = new File(basedir, 'build.log').text
-assert log.contains('Apache Maven 3.9.16')
+assert log.contains('Resolved Maven version [3.6.0,3.6.3] to 3.6.3')
+assert log.contains('Apache Maven 3.6.3')
