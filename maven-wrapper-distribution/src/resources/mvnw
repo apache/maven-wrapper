@@ -83,9 +83,18 @@ set_java_home() {
 # hash string like Java String::hashCode
 hash_string() {
   str="${1:-}" h=0
+  # printable ASCII from 32, so that the code of a character is the length of its prefix + 32,
+  # without forking a subshell per character (slow where antivirus scans every process start)
+  ascii=' !"#$%&'"'"'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~'
   while [ -n "$str" ]; do
     char="${str%"${str#?}"}"
-    h=$(((h * 31 + $(LC_CTYPE=C printf %d "'$char")) % 4294967296))
+    prefix="${ascii%%"$char"*}"
+    if [ "$prefix" != "$ascii" ]; then
+      code=$((${#prefix} + 32))
+    else
+      code=$(LC_CTYPE=C printf %d "'$char")
+    fi
+    h=$(((h * 31 + code) % 4294967296))
     str="${str#?}"
   done
   printf %x\\n $h
@@ -104,7 +113,8 @@ trim() {
   #   Trims trailing and leading whitespace, carriage returns, tabs, and linefeeds.
   #   Needed for removing poorly interpreted newline sequences when running in more
   #   exotic environments such as mingw bash on Windows.
-  printf "%s" "${1}" | tr -d '[:space:]'
+  # Also drops java.util.Properties escapes (https\://...), as written by Properties.store.
+  printf "%s" "${1}" | tr -d '[:space:]' | sed 's/\\\(.\)/\1/g'
 }
 
 scriptDir="$(dirname "$0")"
@@ -112,7 +122,8 @@ scriptName="$(basename "$0")"
 
 # parse distributionUrl and the optional checksums, requires .mvn/wrapper/maven-wrapper.properties
 while IFS="=" read -r key value; do
-  case "${key-}" in
+  key=$(trim "${key-}")
+  case "$key" in
   distributionUrl) distributionUrl=$(trim "${value-}") ;;
   distributionSha256Sum) distributionSha256Sum=$(trim "${value-}") ;;
   distributionSha512Sum) distributionSha512Sum=$(trim "${value-}") ;;
@@ -170,7 +181,7 @@ MAVEN_USER_HOME="${MAVEN_USER_HOME:-${HOME}/.m2}"
 MAVEN_HOME="${MAVEN_USER_HOME}/wrapper/dists/${distributionUrlNameMain-}/$(hash_string "$distributionUrl")"
 
 exec_maven() {
-  unset MVNW_VERBOSE MVNW_USERNAME MVNW_PASSWORD MVNW_REPOURL || :
+  unset MVNW_VERBOSE MVNW_USERNAME MVNW_PASSWORD || :
   exec "$MAVEN_HOME/bin/$MVN_CMD" "$@" || die "cannot exec $MAVEN_HOME/bin/$MVN_CMD"
 }
 
