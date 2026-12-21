@@ -102,7 +102,8 @@ trim() {
   #   Trims trailing and leading whitespace, carriage returns, tabs, and linefeeds.
   #   Needed for removing poorly interpreted newline sequences when running in more
   #   exotic environments such as mingw bash on Windows.
-  printf "%s" "${1}" | tr -d '[:space:]'
+  # Also drops java.util.Properties escapes (https\://...), as written by Properties.store.
+  printf "%s" "${1}" | tr -d '[:space:]' | sed 's/\\\(.\)/\1/g'
 }
 
 scriptDir="$(dirname "$0")"
