@@ -26,6 +26,7 @@
 #   JAVA_HOME - location of a JDK or JRE home dir (to download maven, a JDK is needed
 #               unless .mvn/wrapper/maven-wrapper.jar exists)
 #   MVNW_REPOURL - repo url base for downloading maven distribution
+#   MAVEN_REPO_CENTRAL - replaces the url of Maven Central if MVNW_REPOURL is not set, like in Maven 3.10+
 #   MVNW_USERNAME/MVNW_PASSWORD - user and password for downloading maven
 #   https_proxy/http_proxy/no_proxy - proxy for downloading maven (or -D proxy properties in JAVA_TOOL_OPTIONS)
 #   MVNW_VERBOSE - true: enable verbose log; debug: trace the mvnw script; others: silence the output
@@ -153,6 +154,14 @@ maven-mvnd-*bin.*)
   ;;
 maven-mvnd-*) MVN_CMD=mvnd.sh _MVNW_REPO_PATTERN=/maven/mvnd/ ;;
 *) MVN_CMD="mvn${scriptName#mvnw}" _MVNW_REPO_PATTERN=/org/apache/maven/ ;;
+esac
+
+# apply MAVEN_REPO_CENTRAL, only to Maven Central: other repositories hold what it lacks (snapshots, mvnd)
+case "$distributionUrl" in
+https://repo.maven.apache.org/maven2/*)
+  [ -n "${MVNW_REPOURL-}" ] || [ -z "${MAVEN_REPO_CENTRAL-}" ] \
+    || distributionUrl="${MAVEN_REPO_CENTRAL%/}/${distributionUrl#https://repo.maven.apache.org/maven2/}"
+  ;;
 esac
 
 # apply MVNW_REPOURL and calculate MAVEN_HOME

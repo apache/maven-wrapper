@@ -23,6 +23,7 @@
 @REM
 @REM Optional ENV vars
 @REM   MVNW_REPOURL - repo url base for downloading maven distribution
+@REM   MAVEN_REPO_CENTRAL - replaces the url of Maven Central if MVNW_REPOURL is not set, like in Maven 3.10+
 @REM   MVNW_USERNAME/MVNW_PASSWORD - user and password for downloading maven
 @REM   https_proxy/http_proxy/no_proxy - proxy for downloading maven (the Windows proxy settings apply too)
 @REM   JAVA_HOME - location of a JDK or JRE home dir (to download maven, a JDK is needed
@@ -71,6 +72,12 @@ switch -wildcard -casesensitive ( $($distributionUrl -replace '^.*[\\/]','') ) {
     $MVN_CMD = $script -replace '^mvnw','mvn'
     break
   }
+}
+
+# apply MAVEN_REPO_CENTRAL, only to Maven Central: other repositories hold what it lacks (snapshots, mvnd)
+$MAVEN_CENTRAL = "https://repo.maven.apache.org/maven2/"
+if ($env:MAVEN_REPO_CENTRAL -and !$env:MVNW_REPOURL -and $distributionUrl.StartsWith($MAVEN_CENTRAL, [StringComparison]::Ordinal)) {
+  $distributionUrl = "$($env:MAVEN_REPO_CENTRAL -replace '/$','')/$($distributionUrl.Substring($MAVEN_CENTRAL.Length))"
 }
 
 # apply MVNW_REPOURL and calculate MAVEN_HOME
