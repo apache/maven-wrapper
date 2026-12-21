@@ -72,8 +72,13 @@ The checksums can also be given directly, e.g. `mvn wrapper:wrapper -Ddistributi
 Maven Version
 -------------
 By default the plugin will assume the same version as the Maven runtime (calling `mvn -v`). But you can pick a different version.
-You can call `mvn wrapper:wrapper -Dmaven=x`, where `x` is any valid Apache Maven Release (see [Maven Central](https://central.sonatype.com/artifact/org.apache.maven/apache-maven/versions)).
-Another option is to adjust the `distributionUrl` in `.mvn/wrapper/maven-wrapper.properties`.
+You can call `mvn wrapper:wrapper -Dmaven=x`, where `x` is any valid Apache Maven Release (see [Maven Central](https://central.sonatype.com/artifact/org.apache.maven/apache-maven/versions))
+or a version constraint (see [Dependency Version Requirement Specification](https://maven.apache.org/pom.html#Dependency_Version_Requirement_Specification)),
+such as `-Dmaven="[3.9,4)"` for the latest Maven 3.9.x, or `-Dmaven="[3.6.3,3.8.8],[3.9.11,4)"`.
+The plugin then writes the highest release that matches, as found in the repository the wrapper downloads Maven from
+(`MVNW_REPOURL`, or your mirror of Maven Central). Quote the value: shells treat brackets, parentheses and commas specially.
+
+Another option is to adjust the `distributionUrl` in `.mvn/wrapper/maven-wrapper.properties` with the specific version.
 
 Debugging
 ---------
