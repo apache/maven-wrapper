@@ -27,7 +27,8 @@ properties = new File(basedir,'.mvn/wrapper/maven-wrapper.properties')
 assert properties.exists()
 assert properties.text.contains('wrapperSha256Sum=7e0c63c6a99639e57cc64375d6717d72e301d8ab829fef2e145ee860317bc3cb')
 
-log = new File(basedir, 'build.log').text
+// PowerShell wraps Write-Error output at the console width; Maven 4 prefixes each line with [WARNING] [stderr]
+log = new File(basedir, 'build.log').text.replaceAll(/(?m)^\[\w+\] \[std\w+\] /, '').replaceAll(/\s+/, ' ')
 // check "mvn wrapper:wrapper" output
 assert log.contains('Error: Failed to validate Maven wrapper SHA-256, your Maven wrapper might be compromised.')
 assert !log.contains('shasum:')
