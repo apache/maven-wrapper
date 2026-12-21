@@ -37,3 +37,5 @@ new File(basedir,'.mvn/wrapper/maven-wrapper.properties').withInputStream {
 }
 assert props.wrapperVersion.equals(wrapperCurrentVersion)
 assert props.distributionType.equals("bin")
+// mvnw has the jar, it needs no URL to download it
+assert !props.containsKey('wrapperUrl')

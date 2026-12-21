@@ -26,31 +26,48 @@ It is also an easy way to let everyone build the project with the same Maven ver
 The Apache Maven Wrapper Plugin makes it easier to add these wrapper scripts to your project.
 
 The scripts work like this:
-- download the maven-wrapper jar, if it is not available yet,
-- the maven-wrapper.jar contains the code to download, install and run Apache Maven
+- if the Maven distribution is not in `${user.home}/.m2/wrapper/dists` yet, download and install it
+  with a small Java program (proxies, credentials and checksums are handled the same on every OS),
+- run the `mvn`/`mvn.cmd` script of the Maven distribution.
 
 Apache Maven Wrapper Distribution Types
 -----
 
-There are 4 distribution types available:
+Both types install the same `mvnw`/`mvnw.cmd` scripts. They differ only in where the download program
+comes from:
 
-- **only-script** _(default for new installations)_: the lite implementation of `mvnw`/`mvnw.cmd` scripts will download the maven directly via wget or curl on *nix, or PowerShell on Windows,
-then exec/call the original `mvn`/`mvn.cmd` scripts of the downloaded maven distribution. This type does not use `maven-wrapper.jar` nor `MavenWrapperDownloader.java`,
-only the wrapper scripts are required.
+- **only-script** _(default)_: the program is embedded in the scripts as Java source and compiled on the
+first download, so it needs a JDK (`javac`) then. Only the wrapper scripts are added to the project.
 
-- **script**: With this type the scripts will try to download the scripts via wget or curl in case of Unix based system, or use Powershell in case of Windows
-
-- **bin**: With this type the maven-wrapper jar is already available in the `.mvn/wrapper` folder, so you don't have to rely on wget/curl or Powershell 
+- **bin**: the program comes pre-built as `.mvn/wrapper/maven-wrapper.jar`, so a JRE (`java`) is enough.
 The downside is that the project will contain a binary file in the source control management system.
 
-- **source**: Since Maven already requires Java to run, why not compile and run a classfile to download the maven-wrapper jar? 
-This type comes with a `.mvn/wrapper/MavenWrapperDownloader.java` which will be compiled and executed on the fly.
+The `script` and `source` types are not supported anymore: `wrapper:wrapper` fails for them and asks to
+switch to `only-script` (or `bin`). The `alwaysDownload` and `alwaysUnpack` parameters are ignored.
 
 The type can be specified with `mvn wrapper:wrapper -Dtype={type}`, where `{type}` is any of the types listed above.
 
 When `wrapper:wrapper` is run in a Maven module which contains a `.mvn/wrapper/maven-wrapper.properties` file, then the distribution type of the existing Maven Wrapper is used for the execution of the goal.
 This allows updating Maven Wrapper, without unintentionally changing the distribution type for an existing project.
 You can still use `-Dtype={type}` to change the distribution type for an existing installation. 
+
+Locking the Wrapper Down
+------------------------
+
+After installing or updating the wrapper, record the checksums of what it runs:
+
+```shell
+mvn wrapper:wrapper
+mvn wrapper:lockdown
+```
+
+`wrapper:lockdown` downloads the Maven distribution the way the wrapper does and writes its SHA-256 and SHA-512
+checksums (`distributionSha256Sum`, `distributionSha512Sum`) to `.mvn/wrapper/maven-wrapper.properties`. For the
+`bin` type it adds those of the committed `maven-wrapper.jar` (`wrapperSha256Sum`, `wrapperSha512Sum`). From then on the wrapper refuses to run anything else.
+Run it again after changing the Maven or wrapper version, and from a network you trust: the checksums are only as
+good as the files it downloads. mvnd distributions are not locked down, the wrapper does not support their checksums.
+
+The checksums can also be given directly, e.g. `mvn wrapper:wrapper -DdistributionSha512Sum=...`.
 
 Maven Version
 -------------

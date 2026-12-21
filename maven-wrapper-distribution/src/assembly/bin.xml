@@ -38,7 +38,7 @@ under the License.
   </dependencySets>
   <files>
     <file>
-      <source>src/resources/mvnw.cmd</source>
+      <source>target/scripts/mvnw.cmd</source>
       <outputDirectory>.</outputDirectory>
       <lineEnding>dos</lineEnding>
       <fileMode>0644</fileMode>
@@ -52,7 +52,7 @@ under the License.
       <filtered>true</filtered>
     </file>
     <file>
-      <source>src/resources/mvnw</source>
+      <source>target/scripts/mvnw</source>
       <outputDirectory>.</outputDirectory>
       <lineEnding>unix</lineEnding>
       <fileMode>0755</fileMode>

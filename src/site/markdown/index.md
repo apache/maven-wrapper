@@ -88,44 +88,47 @@ By default, it is off.
 
 ## Usage with or without Binary JAR
 
-Using `type=bin`, the Maven Wrapper JAR archive is added to the using project as small
-binary file `.mvn/wrapper/maven-wrapper.jar`. It is used to bootstrap the
-download and invocation of Maven from the wrapper shell scripts.
+Both types use the same `mvnw`/`mvnw.cmd` scripts. On every run, they look for the
+Maven distribution in `~/.m2/wrapper/dists` and, when it is there, run its own
+`mvn`/`mvn.cmd` (or `mvnd`), so everything the Maven launcher supports works as with an
+installed Maven (`MAVEN_OPTS`, `MAVEN_ARGS`, `.mvn/jvm.config`, `.mvn/maven.config`, ...).
 
-If your project is not allowed to contain binary files like this, you can
-use the source distribution of the maven wrapper which adds a file
-`.mvn/wrapper/MavenWrapperDownloader.java` file instead:
+Only the first run, which downloads and installs the distribution, differs. It is done by
+a small Java program, the same for both types and on every OS: proxies, credentials,
+checksums and unpacking behave the same everywhere (see [Using a Proxy](#using-a-proxy)),
+with no need for wget, curl, unzip or sha256sum.
 
-```shell
-mvn wrapper:wrapper -Dtype=source 
-```
+- `only-script` (the default) adds only the scripts. They carry the program as source
+  code and compile it on the first run, which needs a JDK (`javac`), found via
+  `JAVA_HOME` or the `PATH`.
 
-You can also choose to opt out of all additional resources except the wrapper scripts:
+  ```shell
+  mvn wrapper:wrapper -Dtype=only-script
+  ```
 
-```shell
-mvn wrapper:wrapper -Dtype=script
-```
+- `bin` adds the program pre-built, as the small binary file
+  `.mvn/wrapper/maven-wrapper.jar`, so a JRE (`java`) is enough. Use it where builds run
+  with a JRE, if your project may contain binary files.
 
-Another type is the lite implementation of `mvnw`/`mvnw.cmd` scripts which download the maven directly 
-via wget or curl on *nix, or PowerShell on Windows, then call the original `mvn`/`mvn.cmd` 
-scripts of the downloaded maven distribution. 
-This type does not use `maven-wrapper.jar` nor `MavenWrapperDownloader.java`. Only the wrapper scripts are required.
-This is the default type being installed when no type parameter is specified.
+  ```shell
+  mvn wrapper:wrapper -Dtype=bin
+  ```
 
-```shell
-mvn wrapper:wrapper -Dtype=only-script
-```
+The type is only a matter of whether `.mvn/wrapper/maven-wrapper.jar` exists: the scripts
+use it when it is there. On Windows, `mvnw.cmd` needs PowerShell.
 
-If the JAR is not found to be available by the scripts, they will attempt to
-download the file from the URL specified in
-`.mvn/wrapper/maven-wrapper.properties` under `wrapperUrl` and put it in place.
-The download is attempted via curl, wget and, as last resort, by compiling the
-`.mvn/wrapper/MavenWrapperDownloader.java` file and executing the resulting
-class.
+The `script` and `source` types, which downloaded `maven-wrapper.jar` with curl, wget,
+PowerShell or a `MavenWrapperDownloader.java`, are not supported anymore: run
+`mvn wrapper:wrapper -Dtype=only-script` (or `-Dtype=bin`) to replace them. The
+properties `distributionBase`, `distributionPath`, `zipStoreBase`, `zipStorePath`,
+`alwaysDownload` and `alwaysUnpack` and the `maven.properties` files that older `bin`
+wrappers read are not supported anymore either: `mvnw` warns about the properties. Use
+`MAVEN_USER_HOME` to move `~/.m2/wrapper`, and `.mvn/maven.config` or
+`.mvn/jvm.config` for Maven properties.
 
 If your Maven repository is password protected you can specify your username via
 the environment variable `MVNW_USERNAME` and the password via the environment
-variable `MVNW_PASSWORD`.
+variable `MVNW_PASSWORD`, or keep them in a `.netrc` file (see below).
 
 ## Using a Different Version of Maven
 
@@ -144,11 +147,55 @@ change its version by setting the `distributionUrl` in
 distributionUrl=https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.5.4/apache-maven-3.5.4-bin.zip
 ```
 
+A `distributionUrl` without a scheme is a file path, relative to `.mvn/wrapper/`. This
+allows airtight setups, with the distribution committed to the project or on a shared
+drive, with every wrapper type (`MVNW_REPOURL` does not apply to it):
+
+```bash
+distributionUrl=dist/apache-maven-3.5.4-bin.zip
+```
+
+The distribution can come from any `http`, `https` or `file` URL, e.g. a Maven
+repository manager or a local web server, as long as it is a zip file. Its content may
+sit in a base directory of any name (as `apache-maven-3.5.4/` or
+`apache-maven-4.1.0-SNAPSHOT/` in a timestamped snapshot zip) or directly at the root
+of the zip: the wrapper looks for the directory with `bin/mvn`.
+
 For snapshot versions, you can use URLs like:
 
 ```bash
 distributionUrl=https://repository.apache.org/content/repositories/snapshots/org/apache/maven/apache-maven/4.1.0-SNAPSHOT/apache-maven-4.1.0-20250710.120440-1-bin.zip
 ```
+
+or, for the latest snapshot, the non-timestamped name:
+
+```bash
+distributionUrl=https://repository.apache.org/content/repositories/snapshots/org/apache/maven/apache-maven/4.1.0-SNAPSHOT/apache-maven-4.1.0-SNAPSHOT-bin.zip
+```
+
+The wrapper then reads the `maven-metadata.xml` of the snapshot directory to download
+the latest timestamped file. Where there is no such metadata, e.g. on a plain web
+server, it downloads the URL as it is. Like any distribution it is downloaded once:
+to update it, delete it from `~/.m2/wrapper/dists`. Prefer timestamped URLs for
+reproducible builds; `wrapper:lockdown` only locks those down.
+
+## Using Maven Daemon
+
+To use [Maven Daemon (`mvnd`)](https://maven.apache.org/tools/mvnd.html), generate
+the wrapper and set `-Dmvnd` to the desired version:
+
+```bash
+mvn wrapper:wrapper -Dmvnd=1.0.3
+```
+
+The plugin records the Maven Daemon distribution URL in
+`.mvn/wrapper/maven-wrapper.properties`. Run `./mvnw` or `mvnw.cmd` as usual. The
+wrapper downloads and runs `mvnd` without a separate installation.
+
+Checksum validation (`distributionSha256Sum`, `distributionSha512Sum`) is not supported for mvnd: the wrapper
+downloads a platform specific zip instead of the `-bin.zip`. If `MVNW_REPOURL` is set, it
+must point to a mirror of the Apache distribution area (the wrapper appends
+`/maven/mvnd/...`), not to a Maven repository: mvnd is not published to Maven Central.
 
 ## Using Basic Authentication for Distribution Download
 
@@ -162,7 +209,50 @@ options:
 2. add user and password to the distributionUrl like that:
 `distributionUrl=https://username:password@<yourserver>/maven2/org/apache/maven/apache-maven/3.2.1/apache-maven-3.2.1-bin.zip`
 
+    or
+
+3. add a `machine <yourserver> login <username> password <password>` entry to the file
+   the `NETRC` environment variable names, else to `~/.netrc` (on Windows `~/_netrc` too),
+   like curl and wget read it. It is used only when neither of the above is set.
+
+The credentials are sent right away (so repositories that answer `404` instead of `401`
+to anonymous requests work too), and only to the host of the `distributionUrl`: never to
+the host a redirect points to, e.g. a CDN.
+
+## Using a Proxy
+
+The Maven distribution is downloaded through a proxy taken from, in this order:
+
+1. Java system properties `https.proxyHost`/`https.proxyPort`, `http.proxyHost`/`http.proxyPort`
+   and `http.nonProxyHosts`, given in `JAVA_TOOL_OPTIONS`,
+2. the first active `<proxy>` of `~/.m2/settings.xml`, with its `nonProxyHosts`, as
+   Maven itself uses it (`${env.NAME}` and `${property}` expressions are resolved),
+3. the environment variables `https_proxy` (or `HTTPS_PROXY`), `http_proxy` and
+   `no_proxy` (or `NO_PROXY`), as curl reads them, e.g.
+   `https_proxy=http://user:password@proxy.example.com:3128`,
+4. the proxy settings of the operating system.
+
+Proxy credentials come from the `username`/`password` of the `settings.xml` proxy, the
+proxy URL in the environment variable, or the `https.proxyUser`/`https.proxyPassword`
+(or `http.*`) system properties. They are sent once, so a wrong password cannot lock the
+account. Encrypted passwords in `settings.xml` are not supported: the wrapper warns and
+uses the proxy without credentials, so put them in `${env.NAME}` or one of the other
+places instead.
+
 [1]: ./maven-wrapper-plugin
+
+## Trusted Certificates, Timeouts and Retries
+
+Downloads over HTTPS trust the certificates the JDK trusts and, like curl or PowerShell,
+those the operating system trusts: the Windows certificate store, the macOS keychain or the
+Linux/BSD CA bundle (e.g. `/etc/ssl/certs/ca-certificates.crt`). So a company CA installed
+in the operating system, e.g. for a TLS inspecting proxy, works without further setup. If
+`javax.net.ssl.trustStore` or `javax.net.ssl.trustStoreType` is set, only that trust store
+is used.
+
+A download gives up when connecting takes longer than 30 seconds or no data arrives for
+5 minutes. Network errors, timeouts and HTTP `429` or `5xx` responses are retried twice,
+other HTTP errors (e.g. `401`, `404`) are not.
 
 ## Specifying Maven Distribution Base Path
 
@@ -175,11 +265,13 @@ See https://github.com/takari/maven-wrapper/issues/17
 
 When using an internal Maven repository manager, you have two options:
 
-1. Set the correct URL to wrapper jar and Maven distro in
+1. Set the correct URL to the Maven distro in
   `maven-wrapper.properties` in your project
 2. Leave the default URL in the project pointing to Maven Central and set the
   environment variable `MVNW_REPOURL` to your repo manager URL such as
-  `https://repo.example.com/central-repo-proxy`.
+  `https://repo.example.com/central-repo-proxy`. It replaces what comes before
+  `/org/apache/maven/` (`/maven/mvnd/` for mvnd) in the `distributionUrl`; other
+  URLs and local paths are used as they are.
 
 If `MVNW_REPOURL` is set during the wrapper installation with the
 maven-wrapper-plugin, the URL is used in the maven-wrapper.properties file.
@@ -197,11 +289,35 @@ file's SHA-256 sum in hex notation, using only small caps, to
 *maven-wrapper.jar* file is named `wrapperSha256Sum` whereas the 
 distribution file property is named `distributionSha256Sum`.
 
+Both can also be verified with SHA-512, the checksum Apache publishes for its releases:
+`wrapperSha512Sum` and `distributionSha512Sum` (or `-DwrapperSha512Sum=...` and
+`-DdistributionSha512Sum=...` of the `wrapper` goal). When both the SHA-256 and the
+SHA-512 property are set, both are checked. They are checked before the distribution is
+installed. On Unix, checking the *maven-wrapper.jar* needs `sha256sum`/`sha512sum` or
+`shasum`.
+
+Instead of looking the checksums up, let the plugin record them right after installing
+the wrapper:
+
+```shell
+mvn wrapper:wrapper
+mvn wrapper:lockdown
+```
+
+`wrapper:lockdown` downloads the distribution the way the wrapper does (same
+`MVNW_REPOURL`, proxy and credentials) and, for the `bin` type, takes the committed
+*maven-wrapper.jar*. It writes their SHA-256 and SHA-512 checksums to `maven-wrapper.properties`, replacing any
+it already holds, and warns when one changes. Run it again after changing the Maven or
+wrapper version. The checksums are only as trustworthy as the download made while
+locking down, so lock down from a network you trust. For mvnd, the distribution is not
+locked down, as its checksums are not supported.
+
 ## Internals
 
 Maven Wrapper is composed of 3 pieces:
  
-1. [maven-wrapper](./maven-wrapper/), providing the `maven-wrapper.jar` that downloads, installs and runs target Maven distribution,
+1. [maven-wrapper](./maven-wrapper/), providing the `maven-wrapper.jar` that downloads and installs the target Maven distribution
+   (its `DistributionInstaller` source is also embedded in the scripts, for the `only-script` type),
 
 2. [maven-wrapper-distribution](./maven-wrapper-distribution/), that provides `mvnw`/`mvnw.cmd` scripts distributions,
 
