@@ -168,19 +168,15 @@ try {
     }
     $installerClasspath = $wrapperJar
   } else {
-    # only-script type: compile the installer source embedded below, which needs javac
+    # only-script type: compile the installer source in .mvn/wrapper, which needs javac
     if (!$JAVACCMD -or !(Get-Command $JAVACCMD -ErrorAction SilentlyContinue)) {
       Write-Error "javac was not found in JAVA_HOME nor in PATH, so mvnw cannot download Maven. Please install a JDK."
     }
     $TMP_DOWNLOAD_DIR_HOLDER = New-TemporaryFile
     $TMP_DOWNLOAD_DIR = New-Item -Itemtype Directory -Path "$TMP_DOWNLOAD_DIR_HOLDER.dir"
     $TMP_DOWNLOAD_DIR_HOLDER.Delete() | Out-Null
-    $javaSource = @'
-@@installerSource@@
-'@
-    # no BOM: javac 8 rejects it
-    [System.IO.File]::WriteAllText("$TMP_DOWNLOAD_DIR/DistributionInstaller.java", $javaSource)
-    & $JAVACCMD -d "$TMP_DOWNLOAD_DIR" "$TMP_DOWNLOAD_DIR/DistributionInstaller.java"
+    $javaSource = "$scriptDir/.mvn/wrapper/DistributionInstaller.java"
+    & $JAVACCMD -d "$TMP_DOWNLOAD_DIR" $javaSource
     if ($LASTEXITCODE -ne 0) {
       Write-Error "Failed to compile DistributionInstaller.java"
     }

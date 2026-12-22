@@ -297,6 +297,7 @@ public class WrapperMojo extends AbstractMojo {
                 Files.deleteIfExists(file);
             }
             Files.deleteIfExists(wrapperDir.resolve("MavenWrapperDownloader.java"));
+            Files.deleteIfExists(wrapperDir.resolve("DistributionInstaller.java"));
             Files.deleteIfExists(wrapperDir.resolve("maven-wrapper.jar"));
         } catch (IOException ioe) {
             throw new MojoExecutionException(ioe.getMessage(), ioe);
