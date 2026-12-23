@@ -243,7 +243,7 @@ if [ -f "$wrapperJar" ]; then
   verify_wrapper_sum 512 "${wrapperSha512Sum-}" wrapperSha512Sum
   installerClasspath="$wrapperJar"
 else
-  # only-script type: compile the installer source embedded below, which needs javac
+  # only-script type: compile the installer source in .mvn/wrapper, which needs javac
   set_java_home javac || exit 1
   if TMP_DOWNLOAD_DIR="$(mktemp -d)" && [ -d "$TMP_DOWNLOAD_DIR" ]; then
     clean() { rm -rf -- "$TMP_DOWNLOAD_DIR"; }
@@ -251,10 +251,7 @@ else
   else
     die "cannot create temp dir"
   fi
-  javaSource="$TMP_DOWNLOAD_DIR/DistributionInstaller.java"
-  cat >"$javaSource" <<'MVNW_INSTALLER_SOURCE'
-@@installerSource@@
-MVNW_INSTALLER_SOURCE
+  javaSource="$scriptDir/.mvn/wrapper/DistributionInstaller.java"
   # For Cygwin/MinGW, switch paths to Windows format before running javac and java
   verbose " - Compiling DistributionInstaller.java ..."
   "$(native_path "$JAVACCMD")" -d "$(native_path "$TMP_DOWNLOAD_DIR")" "$(native_path "$javaSource")" \

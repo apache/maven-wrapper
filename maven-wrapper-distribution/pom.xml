@@ -43,26 +43,46 @@ under the License.
   <build>
     <plugins>
       <plugin>
-        <!-- mvnw/mvnw.cmd embed the installer source that maven-wrapper.jar compiles, in place of @@installerSource@@: the only-script type compiles it when there is no jar -->
+        <!-- Copy the installer source for only-script wrappers, which compile it when there is no jar. -->
         <groupId>org.apache.maven.plugins</groupId>
-        <artifactId>maven-antrun-plugin</artifactId>
+        <artifactId>maven-resources-plugin</artifactId>
         <executions>
           <execution>
-            <id>load-installer-source</id>
+            <id>copy-wrapper-scripts</id>
             <goals>
-              <goal>run</goal>
+              <goal>copy-resources</goal>
             </goals>
             <phase>prepare-package</phase>
             <configuration>
-              <target>
-                <loadfile encoding="UTF-8" property="installerSource" srcFile="${project.basedir}/../maven-wrapper/src/main/java/org/apache/maven/wrapper/DistributionInstaller.java" />
-                <copy encoding="UTF-8" overwrite="true" todir="${project.build.directory}/scripts">
-                  <fileset dir="src/resources" includes="mvnw,mvnw.cmd" />
-                  <filterset begintoken="@@" endtoken="@@">
-                    <filter token="installerSource" value="${installerSource}" />
-                  </filterset>
-                </copy>
-              </target>
+              <outputDirectory>${project.build.directory}/scripts</outputDirectory>
+              <resources>
+                <resource>
+                  <directory>${project.basedir}/src/resources</directory>
+                  <includes>
+                    <include>mvnw</include>
+                    <include>mvnw.cmd</include>
+                  </includes>
+                </resource>
+              </resources>
+            </configuration>
+          </execution>
+          <execution>
+            <id>copy-installer-source</id>
+            <goals>
+              <goal>copy-resources</goal>
+            </goals>
+            <phase>prepare-package</phase>
+            <configuration>
+              <outputDirectory>${project.build.directory}/scripts/.mvn/wrapper</outputDirectory>
+              <resources>
+                <resource>
+                  <directory>${project.basedir}/../maven-wrapper/src/main/java/org/apache/maven/wrapper</directory>
+                  <includes>
+                    <include>DistributionInstaller.java</include>
+                  </includes>
+                  <targetPath>.</targetPath>
+                </resource>
+              </resources>
             </configuration>
           </execution>
         </executions>

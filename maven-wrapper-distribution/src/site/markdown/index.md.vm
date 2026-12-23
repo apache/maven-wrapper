@@ -38,7 +38,7 @@ mvnw.cmd
 They run the `mvn`/`mvn.cmd` scripts of the Maven distribution set in `.mvn/wrapper/maven-wrapper.properties`,
 after downloading and installing it on the first run with [the wrapper's Java downloader](../maven-wrapper/):
 
-\- `only-script` (default): the downloader is embedded in the scripts as source and compiled on the first run,
+\- `only-script` (default): the downloader source is copied to `.mvn/wrapper` and compiled on the first run,
 which needs a JDK.
 
 \- `bin`: the downloader comes pre-built, so a JRE is enough:
