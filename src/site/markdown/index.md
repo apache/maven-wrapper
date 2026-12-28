@@ -126,6 +126,12 @@ wrappers read are not supported anymore either: `mvnw` warns about the propertie
 `MAVEN_USER_HOME` to move `~/.m2/wrapper`, and `.mvn/maven.config` or
 `.mvn/jvm.config` for Maven properties.
 
+Older `bin` wrappers also passed the `MAVEN_CONFIG` environment variable to Maven. It was
+never supported by Maven itself, only inherited from the Takari wrapper this one
+originates from, and it is not read anymore: set `MAVEN_ARGS` instead, which Maven
+supports since 3.9.0. Check tools that set `MAVEN_CONFIG` for you, for example the
+`withMaven` step of the Jenkins Pipeline Maven Integration.
+
 If your Maven repository is password protected you can specify your username via
 the environment variable `MVNW_USERNAME` and the password via the environment
 variable `MVNW_PASSWORD`, or keep them in a `.netrc` file (see below).
