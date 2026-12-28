@@ -223,6 +223,16 @@ class DistributionInstallerTest {
             String redacted = DistributionInstaller.redact(URI.create(url));
             assertTrue(redacted.matches("https://(my_)?repo\\.invalid/x\\.zip"), redacted);
         }
+        for (String url : new String[] {
+            "https://user:SECRET@repo.invalid/x.zip?mail=a@b.invalid&signature=SECRET",
+            "https://repo.invalid/x.zip?mail=a@b.invalid&signature=SECRET",
+            "https://user:SEC?RET@repo.invalid/x.zip",
+        }) {
+            assertEquals("https://...", DistributionInstaller.redact(URI.create(url)));
+        }
+        assertEquals(
+                "https://repo.invalid/x.zip?...",
+                DistributionInstaller.redact(URI.create("https://user:SECRET@repo.invalid/x.zip?signature=SECRET")));
 
         String output = runMain("http://user:SEC^RET@127.0.0.1:1", "https://repo.invalid/x.zip");
         assertTrue(output.contains("The proxy environment variable is not a valid URL"), output);

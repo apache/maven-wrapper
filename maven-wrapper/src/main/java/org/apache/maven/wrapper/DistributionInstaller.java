@@ -1026,10 +1026,14 @@ public final class DistributionInstaller {
     /**
      * The URI without {@code user:pass@} and query (e.g. the signature of a CDN URL), safe to print. Works on the text,
      * as {@link URI#getRawUserInfo()} is null for e.g. an unescaped {@code @} in the password or a {@code _} in the
-     * host name; it cuts up to the last {@code @}, so rather too much than too little.
+     * host name; it cuts up to the last {@code @}, so rather too much than too little. With an {@code @} after a
+     * {@code ?} it is unclear which of the two parts that is, so only the scheme is left.
      */
     public static String redact(URI uri) {
-        return uri.toString().replaceFirst("://.*@", "://").replaceFirst("\\?.*", "?...");
+        return uri.toString()
+                .replaceFirst("://.*\\?.*@.*", "://...")
+                .replaceFirst("://.*@", "://")
+                .replaceFirst("\\?.*", "?...");
     }
 
     /** Like {@link URI#create(String)}, but the exception does not contain {@code url}, which may hold a password. */
