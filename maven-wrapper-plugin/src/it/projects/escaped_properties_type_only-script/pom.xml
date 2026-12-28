@@ -52,7 +52,7 @@ under the License.
               <configuration>
                 <arguments>
                   <argument>-c</argument>
-                  <argument>sed 's/:/\\:/g; s/=/ = /' .mvn/wrapper/maven-wrapper.properties &gt; escaped.tmp &amp;&amp; mv escaped.tmp .mvn/wrapper/maven-wrapper.properties</argument>
+                  <argument>sed 's/:/\\:/g; s/=/ = /' .mvn/wrapper/maven-wrapper.properties &gt; escaped.tmp &amp;&amp; printf %s "$(cat escaped.tmp)" &gt; .mvn/wrapper/maven-wrapper.properties</argument>
                 </arguments>
               </configuration>
             </execution>
