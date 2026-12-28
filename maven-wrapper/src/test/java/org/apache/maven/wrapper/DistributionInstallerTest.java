@@ -140,6 +140,15 @@ class DistributionInstallerTest {
         assertFalse(mayReceiveCredentials("https://repo/a", "https://cdn/a"));
     }
 
+    @Test
+    void credentialsAreNotSentToAUrlThatIsNotAValidUri() throws Exception {
+        URI origin = URI.create("https://repo/a");
+        assertTrue(DistributionInstaller.mayReceiveCredentials(origin, new URL("https://user:secret@repo/b")));
+        // URI.create would throw an exception with the password in its message
+        assertFalse(DistributionInstaller.mayReceiveCredentials(origin, new URL("https://user:SEC RET@repo/b")));
+        assertFalse(DistributionInstaller.mayReceiveCredentials(origin, (URL) null));
+    }
+
     private static boolean mayReceiveCredentials(String origin, String target) {
         return DistributionInstaller.mayReceiveCredentials(URI.create(origin), URI.create(target));
     }
