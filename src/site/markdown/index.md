@@ -126,6 +126,12 @@ wrappers read are not supported anymore either: `mvnw` warns about the propertie
 `MAVEN_USER_HOME` to move `~/.m2/wrapper`, and `.mvn/maven.config` or
 `.mvn/jvm.config` for Maven properties.
 
+Older `bin` wrappers also passed the `MAVEN_CONFIG` environment variable to Maven. It was
+never supported by Maven itself, only inherited from the Takari wrapper this one
+originates from, and it is not read anymore: set `MAVEN_ARGS` instead, which Maven
+supports since 3.9.0. Check tools that set `MAVEN_CONFIG` for you, for example the
+`withMaven` step of the Jenkins Pipeline Maven Integration.
+
 If your Maven repository is password protected you can specify your username via
 the environment variable `MVNW_USERNAME` and the password via the environment
 variable `MVNW_PASSWORD`, or keep them in a `.netrc` file (see below).
@@ -275,6 +281,12 @@ When using an internal Maven repository manager, you have two options:
   `/org/apache/maven/` (`/maven/mvnd/` for mvnd) in the `distributionUrl`; other
   URLs and local paths are used as they are.
 
+If `MVNW_REPOURL` is not set, the wrapper uses the environment variable
+[`MAVEN_REPO_CENTRAL`](https://maven.apache.org/configure.html)
+of Maven 3.10.0 and later, whichever Maven version it installs. It replaces only the URL
+of Maven Central, `https://repo.maven.apache.org/maven2`, in the `distributionUrl`. The
+`maven.repo.central` user property is not supported.
+
 If `MVNW_REPOURL` is set during the wrapper installation with the
 maven-wrapper-plugin, the URL is used in the maven-wrapper.properties file.
 
@@ -307,7 +319,7 @@ mvn wrapper:lockdown
 ```
 
 `wrapper:lockdown` downloads the distribution the way the wrapper does (same
-`MVNW_REPOURL`, proxy and credentials) and, for the `bin` type, takes the committed
+`MVNW_REPOURL` or `MAVEN_REPO_CENTRAL`, proxy and credentials) and, for the `bin` type, takes the committed
 *maven-wrapper.jar*. It writes their SHA-256 and SHA-512 checksums to `maven-wrapper.properties`, replacing any
 it already holds, and warns when one changes. Run it again after changing the Maven or
 wrapper version. The checksums are only as trustworthy as the download made while
