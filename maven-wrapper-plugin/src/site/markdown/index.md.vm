@@ -24,8 +24,11 @@ Goals Overview
 --------------
 
 
- * [wrapper:wrapper](./wrapper-mojo.html) is the default goal, invoked during the 
-   `wrapper` phase in Maven 4. It downloads and unpacks the maven-wrapper distribution,
+ * [wrapper:wrapper](./wrapper-mojo.html) installs or updates the wrapper in a project: it downloads and unpacks
+   the maven-wrapper distribution and writes `.mvn/wrapper/maven-wrapper.properties`.
+ * [wrapper:lockdown](./lockdown-mojo.html) records the SHA-256 and SHA-512 checksums of the Maven
+   distribution and, for the `bin` type, of `maven-wrapper.jar` in `.mvn/wrapper/maven-wrapper.properties`,
+   so the wrapper refuses to run anything else. See [Locking the Wrapper Down](./usage.html#Locking_the_Wrapper_Down).
 
 Usage
 -----
