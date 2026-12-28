@@ -394,7 +394,10 @@ public final class DistributionInstaller {
         URI target;
         try {
             target = from.resolve(location);
-            target.toURL(); // fails for e.g. an invalid port
+            // toURL() fails for e.g. an invalid port; without a host (https:/user:pass@...) redact() finds no password
+            if (target.toURL().getHost().isEmpty()) {
+                throw new MalformedURLException();
+            }
         } catch (IllegalArgumentException | MalformedURLException e) {
             // without the cause: its message holds (parts of) the location, which may have a password or signature
             throw new HttpStatusException(code, "Invalid redirect from " + redact(from));

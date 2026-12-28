@@ -147,7 +147,7 @@ class DistributionInstallerTest {
     @Test
     void redirectsToOtherProtocolsAreRefused() throws Exception {
         Path local = Files.write(tmp.resolve("local.zip"), new byte[] {1});
-        HttpServer server = redirectingTo(local.toUri().toString());
+        HttpServer server = redirectingTo(local.toUri().toString().replace("file:///", "file://localhost/"));
         server.start();
         try {
             URI url = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/x.zip");
@@ -190,7 +190,11 @@ class DistributionInstallerTest {
     @Test
     void malformedRedirectsFailWithoutPrintingThePassword() throws Exception {
         for (String location : new String[] {
-            "https://user:SEC#RET@repo.invalid/x.zip", "https://user:SEC^RET@repo.invalid/x.zip",
+            "https://user:SEC#RET@repo.invalid/x.zip",
+            "https://user:SEC^RET@repo.invalid/x.zip",
+            "https:/user:SECRET@repo.invalid/x.zip",
+            "https:user:SECRET@repo.invalid/x.zip",
+            "ftp:/user:SECRET@repo.invalid/x.zip",
         }) {
             HttpServer server = redirectingTo(location);
             server.start();
