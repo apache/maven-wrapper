@@ -23,10 +23,15 @@ import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLHandshakeException;
 
+import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.net.URI;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -35,10 +40,13 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.security.KeyStore;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipException;
@@ -92,6 +100,233 @@ class DistributionInstallerTest {
         } finally {
             server.stop(0);
         }
+    }
+
+    @Test
+    void credentialsAreNotSentToAnotherPortEvenWhenItAsks() throws Exception {
+        List<String> authHeaders = new CopyOnWriteArrayList<>();
+        HttpServer other = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        other.createContext("/", exchange -> {
+            authHeaders.add(String.valueOf(exchange.getRequestHeaders().getFirst("Authorization")));
+            exchange.getResponseHeaders().add("WWW-Authenticate", "Basic realm=\"other\"");
+            exchange.sendResponseHeaders(401, -1);
+            exchange.close();
+        });
+        HttpServer origin =
+                redirectingTo("http://127.0.0.1:" + other.getAddress().getPort() + "/x.zip?signature=SECRET");
+        other.start();
+        origin.start();
+        try {
+            URI url =
+                    URI.create("http://user:pw@127.0.0.1:" + origin.getAddress().getPort() + "/x.zip");
+            IOException e = assertThrows(
+                    IOException.class, () -> DistributionInstaller.download(url, tmp.resolve("x.zip"), "test"));
+            assertTrue(e.getMessage().contains("HTTP 401"), e.getMessage());
+            assertFalse(e.getMessage().contains("SECRET"), e.getMessage());
+            assertEquals(Collections.singletonList("null"), authHeaders);
+        } finally {
+            origin.stop(0);
+            other.stop(0);
+        }
+    }
+
+    @Test
+    void credentialsMayFollowOnlyToTheSameOriginOrItsHttpsUpgrade() {
+        assertTrue(mayReceiveCredentials("https://repo/a", "https://REPO:443/b"));
+        assertTrue(mayReceiveCredentials("http://repo/a", "https://repo/a"));
+        assertFalse(mayReceiveCredentials("https://repo/a", "http://repo/a"));
+        assertFalse(mayReceiveCredentials("https://repo/a", "https://repo:8443/a"));
+        assertFalse(mayReceiveCredentials("http://repo:8080/a", "https://repo/a"));
+        assertFalse(mayReceiveCredentials("https://repo/a", "https://cdn/a"));
+    }
+
+    private static boolean mayReceiveCredentials(String origin, String target) {
+        return DistributionInstaller.mayReceiveCredentials(URI.create(origin), URI.create(target));
+    }
+
+    @Test
+    void redirectsToOtherProtocolsAreRefused() throws Exception {
+        Path local = Files.write(tmp.resolve("local.zip"), new byte[] {1});
+        HttpServer server = redirectingTo(local.toUri().toString().replace("file:///", "file://localhost/"));
+        server.start();
+        try {
+            URI url = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/x.zip");
+            IOException e = assertThrows(
+                    IOException.class, () -> DistributionInstaller.download(url, tmp.resolve("x.zip"), "test"));
+            assertTrue(e.getMessage().contains("Refusing the insecure redirect"), e.getMessage());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    /** In a new JVM, as the trust store is read once. */
+    @Test
+    void redirectsFromHttpsToHttpAreRefused() throws Exception {
+        AtomicInteger cleartextCalls = new AtomicInteger();
+        HttpServer cleartext = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        cleartext.createContext("/", exchange -> {
+            cleartextCalls.incrementAndGet();
+            exchange.sendResponseHeaders(404, -1);
+            exchange.close();
+        });
+        HttpsServer server = httpsServer(selfSignedKeys());
+        redirectTo(server, "http://localhost:" + cleartext.getAddress().getPort() + "/x.zip");
+        cleartext.start();
+        server.start();
+        try {
+            String output = runMain(
+                    null,
+                    "https://localhost:" + server.getAddress().getPort() + "/x.zip",
+                    "-Djavax.net.ssl.trustStore=" + tmp.resolve("server.p12"),
+                    "-Djavax.net.ssl.trustStorePassword=changeit");
+            assertTrue(output.contains("Refusing the insecure redirect"), output);
+            assertEquals(0, cleartextCalls.get());
+        } finally {
+            server.stop(0);
+            cleartext.stop(0);
+        }
+    }
+
+    @Test
+    void malformedRedirectsFailWithoutPrintingThePassword() throws Exception {
+        for (String location : new String[] {
+            "https://user:SEC#RET@repo.invalid/x.zip",
+            "https://user:SEC^RET@repo.invalid/x.zip",
+            "https:/user:SECRET@repo.invalid/x.zip",
+            "https:user:SECRET@repo.invalid/x.zip",
+            "ftp:/user:SECRET@repo.invalid/x.zip",
+        }) {
+            HttpServer server = redirectingTo(location);
+            server.start();
+            try {
+                URI url = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/x.zip");
+                IOException e = assertThrows(
+                        IOException.class, () -> DistributionInstaller.download(url, tmp.resolve("x.zip"), "test"));
+                assertEquals("Invalid redirect from " + url, e.getMessage());
+                assertNull(e.getCause());
+            } finally {
+                server.stop(0);
+            }
+        }
+    }
+
+    private static HttpServer redirectingTo(String location) throws IOException {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        redirectTo(server, location);
+        return server;
+    }
+
+    private static void redirectTo(HttpServer server, String location) {
+        server.createContext("/", exchange -> {
+            exchange.getResponseHeaders().add("Location", location);
+            exchange.sendResponseHeaders(302, -1);
+            exchange.close();
+        });
+    }
+
+    /** In a new JVM, as the JDK reads the property that allows Basic for tunnels once, and for the environment. */
+    @Test
+    void snapshotMetadataIsRequestedWithProxyCredentials() throws Exception {
+        List<String> requests = new CopyOnWriteArrayList<>();
+        try (ServerSocket proxy = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))) {
+            Thread thread = new Thread(() -> {
+                while (true) {
+                    try (Socket socket = proxy.accept()) {
+                        BufferedReader in = new BufferedReader(
+                                new InputStreamReader(socket.getInputStream(), StandardCharsets.ISO_8859_1));
+                        String request = in.readLine();
+                        String auth = null;
+                        for (String line; (line = in.readLine()) != null && !line.isEmpty(); ) {
+                            if (line.regionMatches(true, 0, "Proxy-Authorization: ", 0, 21)) {
+                                auth = line.substring(line.indexOf(' ') + 1);
+                            }
+                        }
+                        requests.add(request + " " + auth);
+                        String status = auth == null
+                                ? "407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm=\"proxy\""
+                                : "502 Bad Gateway";
+                        socket.getOutputStream()
+                                .write(("HTTP/1.1 " + status + "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                                        .getBytes(StandardCharsets.ISO_8859_1));
+                    } catch (IOException e) {
+                        return; // closed
+                    }
+                }
+            });
+            thread.setDaemon(true);
+            thread.start();
+
+            runMain(
+                    "http://user:pw@127.0.0.1:" + proxy.getLocalPort(),
+                    "https://repo.invalid/apache-maven/4.1.0-SNAPSHOT/apache-maven-4.1.0-SNAPSHOT-bin.zip");
+        }
+        assertTrue(requests.contains("CONNECT repo.invalid:443 HTTP/1.1 Basic dXNlcjpwdw=="), requests.toString());
+    }
+
+    @Test
+    void invalidUrlsFailWithoutPrintingThePassword() throws Exception {
+        for (String url : new String[] {
+            "https://user:SEC^RET@repo.invalid/x.zip", "https://user:SEC#RET@repo.invalid/x.zip",
+        }) {
+            String message = assertThrows(IllegalArgumentException.class, () -> DistributionInstaller.parseUrl(url))
+                    .getMessage();
+            assertFalse(message.contains("SEC") || message.contains("RET"), message);
+        }
+        for (String url : new String[] {
+            "https://user:SEC@RET@repo.invalid/x.zip", "https://user:SECRET@my_repo.invalid/x.zip",
+        }) {
+            String redacted = DistributionInstaller.redact(URI.create(url));
+            assertTrue(redacted.matches("https://(my_)?repo\\.invalid/x\\.zip"), redacted);
+        }
+        for (String url : new String[] {
+            "https://user:SECRET@repo.invalid/x.zip?mail=a@b.invalid&signature=SECRET",
+            "https://repo.invalid/x.zip?mail=a@b.invalid&signature=SECRET",
+            "https://user:SEC?RET@repo.invalid/x.zip",
+        }) {
+            assertEquals("https://...", DistributionInstaller.redact(URI.create(url)));
+        }
+        assertEquals(
+                "https://repo.invalid/x.zip?...",
+                DistributionInstaller.redact(URI.create("https://user:SECRET@repo.invalid/x.zip?signature=SECRET")));
+
+        String output = runMain("http://user:SEC^RET@127.0.0.1:1", "https://repo.invalid/x.zip");
+        assertTrue(output.contains("The proxy environment variable is not a valid URL"), output);
+        assertFalse(output.contains("SEC") || output.contains("RET"), output);
+    }
+
+    /** Runs the installer, which must fail, in a new JVM and returns its output. */
+    private String runMain(String httpsProxy, String url, String... jvmOptions) throws Exception {
+        Path output = tmp.resolve("output.txt");
+        List<String> command = new ArrayList<>();
+        command.add(Paths.get(System.getProperty("java.home"), "bin", "java").toString());
+        command.addAll(Arrays.asList(jvmOptions));
+        command.addAll(Arrays.asList(
+                "-Duser.home=" + tmp,
+                "-cp",
+                Paths.get(DistributionInstaller.class
+                                .getProtectionDomain()
+                                .getCodeSource()
+                                .getLocation()
+                                .toURI())
+                        .toString(),
+                DistributionInstaller.class.getName(),
+                url,
+                tmp.resolve("home").toString(),
+                "mvn",
+                "test"));
+        ProcessBuilder builder =
+                new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(output.toFile());
+        Map<String, String> env = builder.environment();
+        env.keySet()
+                .removeAll(Arrays.asList("HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy", "JAVA_TOOL_OPTIONS"));
+        if (httpsProxy != null) {
+            env.put("https_proxy", httpsProxy);
+        }
+        env.put("MVNW_VERBOSE", "true"); // with stack traces
+        Process process = builder.start();
+        assertTrue(process.waitFor(60, TimeUnit.SECONDS));
+        assertEquals(1, process.exitValue());
+        return new String(Files.readAllBytes(output), StandardCharsets.UTF_8);
     }
 
     @Test
@@ -189,10 +424,9 @@ class DistributionInstallerTest {
         }
     }
 
-    @Test
-    void osTrustStoreIsUsedForCertificatesTheJdkDoesNotTrust() throws Exception {
+    /** A key pair for localhost, also in {@code server.p12}. */
+    private KeyStore selfSignedKeys() throws Exception {
         Path keyStoreFile = tmp.resolve("server.p12");
-        char[] password = "changeit".toCharArray();
         Process keytool = new ProcessBuilder(
                         Paths.get(System.getProperty("java.home"), "bin", "keytool")
                                 .toString(),
@@ -220,14 +454,25 @@ class DistributionInstallerTest {
         assertEquals(0, keytool.waitFor());
         KeyStore serverKeys = KeyStore.getInstance("PKCS12");
         try (InputStream in = Files.newInputStream(keyStoreFile)) {
-            serverKeys.load(in, password);
+            serverKeys.load(in, "changeit".toCharArray());
         }
+        return serverKeys;
+    }
+
+    private static HttpsServer httpsServer(KeyStore serverKeys) throws Exception {
         KeyManagerFactory keyManagers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
-        keyManagers.init(serverKeys, password);
+        keyManagers.init(serverKeys, "changeit".toCharArray());
         SSLContext serverContext = SSLContext.getInstance("TLS");
         serverContext.init(keyManagers.getKeyManagers(), null, null);
         HttpsServer server = HttpsServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.setHttpsConfigurator(new HttpsConfigurator(serverContext));
+        return server;
+    }
+
+    @Test
+    void osTrustStoreIsUsedForCertificatesTheJdkDoesNotTrust() throws Exception {
+        KeyStore serverKeys = selfSignedKeys();
+        HttpsServer server = httpsServer(serverKeys);
         server.createContext("/", exchange -> {
             exchange.sendResponseHeaders(200, -1);
             exchange.close();

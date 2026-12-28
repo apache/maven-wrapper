@@ -36,9 +36,11 @@ import java.io.StringReader;
 import java.net.Authenticator;
 import java.net.HttpURLConnection;
 import java.net.InetSocketAddress;
+import java.net.MalformedURLException;
 import java.net.PasswordAuthentication;
 import java.net.Proxy;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.URLConnection;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
@@ -130,7 +132,7 @@ public final class DistributionInstaller {
         try {
             // without a scheme it is a local file path, as the scripts resolve relative distributionUrls to
             URI url = args[0].contains("://") || args[0].startsWith("file:")
-                    ? URI.create(args[0])
+                    ? parseUrl(args[0])
                     : Paths.get(args[0]).toAbsolutePath().toUri();
             install(url, Paths.get(args[1]), args[2], "mvnw/" + args[3], checksums);
         } catch (Exception e) {
@@ -194,7 +196,8 @@ public final class DistributionInstaller {
      *   <li>Proxy auth: from {@code settings.xml} (not encrypted), else {@code user:pass@} in the proxy env var, else
      *   {@code -Dhttps.proxyUser}/{@code -Dhttp.proxyUser}; Basic is also enabled for HTTPS tunnels then.</li>
      *   <li>Server auth: {@code MVNW_USERNAME}/{@code MVNW_PASSWORD}, else {@code user:pass@} in the URL, else the
-     *   entry for the host in {@code $NETRC}, {@code ~/.netrc} or (on Windows) {@code ~/_netrc}; sent as Basic up front, and only to the host of the original URL (never to a redirect target on another host).</li>
+     *   entry for the host in {@code $NETRC}, {@code ~/.netrc} or (on Windows) {@code ~/_netrc}; sent as Basic up front, and only to the scheme, host and
+     *   port of the original URL (also after a redirect), or to its host after an upgrade from HTTP to HTTPS.</li>
      * </ul>
      */
     public static void download(URI url, Path destination, String userAgent) throws IOException {
@@ -205,7 +208,7 @@ public final class DistributionInstaller {
         url = resolveSnapshot(url, userAgent);
         log("Downloading " + redact(url) + " to " + destination);
         PasswordAuthentication serverAuth = serverCredentials(url);
-        configureAuthenticator(url.getHost(), serverAuth);
+        configureAuthenticator(url, serverAuth);
         for (int attempt = 1; ; attempt++) {
             try {
                 downloadOnce(url, destination, userAgent, serverAuth);
@@ -248,10 +251,13 @@ public final class DistributionInstaller {
         String classifier = file.substring(at + 1 + version.length(), dot).replaceFirst("^-", "");
         String extension = file.substring(dot + 1);
 
+        PasswordAuthentication serverAuth = serverCredentials(url);
+        // before the first connection: the JDK reads the tunneling property only once
+        configureAuthenticator(url, serverAuth);
         Path metadata = Files.createTempFile("maven-metadata", ".xml");
         try {
             try {
-                downloadOnce(url.resolve("maven-metadata.xml"), metadata, userAgent, serverCredentials(url));
+                downloadOnce(url.resolve("maven-metadata.xml"), metadata, userAgent, serverAuth);
             } catch (FileNotFoundException | HttpStatusException e) {
                 if (e instanceof HttpStatusException && ((HttpStatusException) e).code != 404) {
                     throw e;
@@ -347,7 +353,7 @@ public final class DistributionInstaller {
                 if (conn instanceof HttpURLConnection) {
                     HttpURLConnection http = (HttpURLConnection) conn;
                     http.setInstanceFollowRedirects(false);
-                    if (serverAuth != null && sameHost(url.getHost(), current.getHost())) {
+                    if (serverAuth != null && mayReceiveCredentials(url, current)) {
                         String token = serverAuth.getUserName() + ':' + new String(serverAuth.getPassword());
                         http.setRequestProperty(
                                 "Authorization",
@@ -361,7 +367,7 @@ public final class DistributionInstaller {
                             throw new HttpStatusException(
                                     code, "Too many or broken redirects downloading " + redact(url));
                         }
-                        current = current.resolve(location);
+                        current = redirectTarget(current, location, code);
                         log("Redirected to " + redact(current));
                         continue;
                     }
@@ -381,6 +387,42 @@ public final class DistributionInstaller {
         } finally {
             Files.deleteIfExists(temp);
         }
+    }
+
+    /** Follows only to HTTPS, or from HTTP to HTTP: never from HTTPS to cleartext, or to another protocol. */
+    private static URI redirectTarget(URI from, String location, int code) throws HttpStatusException {
+        URI target;
+        try {
+            target = from.resolve(location);
+            // toURL() fails for e.g. an invalid port; without a host (https:/user:pass@...) redact() finds no password
+            if (target.toURL().getHost().isEmpty()) {
+                throw new MalformedURLException();
+            }
+        } catch (IllegalArgumentException | MalformedURLException e) {
+            // without the cause: its message holds (parts of) the location, which may have a password or signature
+            throw new HttpStatusException(code, "Invalid redirect from " + redact(from));
+        }
+        if (!"https".equalsIgnoreCase(target.getScheme())
+                && !("http".equalsIgnoreCase(target.getScheme()) && "http".equalsIgnoreCase(from.getScheme()))) {
+            throw new HttpStatusException(
+                    code, "Refusing the insecure redirect from " + redact(from) + " to " + redact(target));
+        }
+        return target;
+    }
+
+    /** Whether {@code target} has the scheme, host and port of {@code origin}, or is its upgrade to HTTPS. */
+    static boolean mayReceiveCredentials(URI origin, URI target) {
+        if (!sameHost(origin.getHost(), target.getHost())) {
+            return false;
+        }
+        if (origin.getScheme().equalsIgnoreCase(target.getScheme())) {
+            return port(origin) == port(target);
+        }
+        return "https".equalsIgnoreCase(target.getScheme()) && port(origin) == 80 && port(target) == 443;
+    }
+
+    private static int port(URI uri) {
+        return uri.getPort() != -1 ? uri.getPort() : "https".equalsIgnoreCase(uri.getScheme()) ? 443 : 80;
     }
 
     static final class HttpStatusException extends IOException {
@@ -665,11 +707,11 @@ public final class DistributionInstaller {
         if (spec == null) {
             return null;
         }
-        URI proxy = URI.create(spec.contains("://") ? spec : "http://" + spec);
+        URI proxy = parseUri(spec.contains("://") ? spec : "http://" + spec, "The proxy environment variable");
         return proxy.getHost() == null ? null : proxy;
     }
 
-    private static void configureAuthenticator(final String originHost, final PasswordAuthentication serverAuth) {
+    private static void configureAuthenticator(final URI origin, final PasswordAuthentication serverAuth) {
         boolean proxyAuth = proxyCredentials(null) != null;
         if (proxyAuth && System.getProperty("jdk.http.auth.tunneling.disabledSchemes") == null) {
             // the JDK disables Basic for HTTPS proxy tunnels by default; a configured proxy user means it is wanted
@@ -694,7 +736,13 @@ public final class DistributionInstaller {
                 }
                 boolean first = !serverAsked;
                 serverAsked = true;
-                return first && sameHost(originHost, getRequestingHost()) ? serverAuth : null;
+                // no URL: a SOCKS proxy asks
+                return first
+                                && getRequestingURL() != null
+                                && mayReceiveCredentials(
+                                        origin, URI.create(getRequestingURL().toString()))
+                        ? serverAuth
+                        : null;
             }
         });
     }
@@ -979,9 +1027,42 @@ public final class DistributionInstaller {
         return value == null || value.trim().isEmpty() ? null : value.trim();
     }
 
-    /** The URI without {@code user:pass@}, safe to print. */
-    static String redact(URI uri) {
-        return uri.getRawUserInfo() == null ? uri.toString() : uri.toString().replace(uri.getRawUserInfo() + "@", "");
+    /**
+     * The URI without {@code user:pass@} and query (e.g. the signature of a CDN URL), safe to print. Works on the text,
+     * as {@link URI#getRawUserInfo()} is null for e.g. an unescaped {@code @} in the password or a {@code _} in the
+     * host name; it cuts up to the last {@code @}, so rather too much than too little. With an {@code @} after a
+     * {@code ?} it is unclear which of the two parts that is, so only the scheme is left.
+     */
+    public static String redact(URI uri) {
+        return uri.toString()
+                .replaceFirst("://.*\\?.*@.*", "://...")
+                .replaceFirst("://.*@", "://")
+                .replaceFirst("\\?.*", "?...");
+    }
+
+    /** Like {@link URI#create(String)}, but the exception does not contain {@code url}, which may hold a password. */
+    public static URI parseUrl(String url) {
+        URI uri = parseUri(url, "The distributionUrl");
+        try {
+            uri.toURL();
+        } catch (MalformedURLException e) {
+            throw new IllegalArgumentException(
+                    "The distributionUrl is not a valid URL: unknown protocol or invalid port." + ENCODE_HINT);
+        }
+        return uri;
+    }
+
+    private static final String ENCODE_HINT =
+            " Special characters in its user name or password must be percent-encoded.";
+
+    private static URI parseUri(String uri, String what) {
+        try {
+            return new URI(uri);
+        } catch (URISyntaxException e) {
+            // neither its message nor the cause: both hold the whole input
+            throw new IllegalArgumentException(
+                    what + " is not a valid URL: " + e.getReason() + " at index " + e.getIndex() + "." + ENCODE_HINT);
+        }
     }
 
     private static String userAgent(String prefix) {

@@ -19,6 +19,8 @@
  */
 
 def propertiesText = new File(basedir, '.mvn/wrapper/maven-wrapper.properties').text
+// mvnw must read the last line without a newline too
+assert !propertiesText.endsWith('\n')
 assert propertiesText =~ 'distributionUrl = https?\\\\://'
 
 log = new File(basedir, 'build.log').text

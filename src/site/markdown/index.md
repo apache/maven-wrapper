@@ -222,8 +222,10 @@ options:
    like curl and wget read it. It is used only when neither of the above is set.
 
 The credentials are sent right away (so repositories that answer `404` instead of `401`
-to anonymous requests work too), and only to the host of the `distributionUrl`: never to
-the host a redirect points to, e.g. a CDN.
+to anonymous requests work too), and only to the scheme, host and port of the
+`distributionUrl` (or to the same host after a redirect from HTTP to HTTPS on the default
+ports): never to another host a redirect points to, e.g. a CDN. Redirects from HTTPS to
+HTTP are refused.
 
 ## Using a Proxy
 

@@ -122,7 +122,8 @@ scriptDir="$(dirname "$0")"
 scriptName="$(basename "$0")"
 
 # parse distributionUrl and the optional checksums, requires .mvn/wrapper/maven-wrapper.properties
-while IFS="=" read -r key value; do
+# (read fails for a last line without newline, but still sets the key)
+while IFS="=" read -r key value || [ -n "$key" ]; do
   key=$(trim "${key-}")
   case "$key" in
   distributionUrl) distributionUrl=$(trim "${value-}") ;;

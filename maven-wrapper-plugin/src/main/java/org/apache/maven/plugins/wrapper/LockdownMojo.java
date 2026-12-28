@@ -91,7 +91,7 @@ public class LockdownMojo extends AbstractMojo {
                             + " always means the latest snapshot, so its checksum changes. Use a timestamped"
                             + " snapshot URL to lock it down.");
                 } else {
-                    getLog().info("Downloading " + distribution);
+                    getLog().info("Downloading " + DistributionInstaller.redact(distribution));
                     putChecksums(sums, "distribution", download(distribution, tmp.resolve("distribution.zip")));
                 }
 
@@ -137,13 +137,15 @@ public class LockdownMojo extends AbstractMojo {
         }
         int index = url.indexOf("/org/apache/maven/");
         if (mvnwRepoUrl != null && !mvnwRepoUrl.isEmpty()) {
-            return URI.create(index > 0 ? mvnwRepoUrl.replaceFirst("/+$", "") + url.substring(index) : url);
+            return DistributionInstaller.parseUrl(
+                    index > 0 ? mvnwRepoUrl.replaceFirst("/+$", "") + url.substring(index) : url);
         }
         String central = WrapperMojo.DEFAULT_REPO_URL + "/";
         if (mavenRepoCentral != null && !mavenRepoCentral.isEmpty() && url.startsWith(central)) {
-            return URI.create(mavenRepoCentral.replaceFirst("/$", "") + "/" + url.substring(central.length()));
+            return DistributionInstaller.parseUrl(
+                    mavenRepoCentral.replaceFirst("/$", "") + "/" + url.substring(central.length()));
         }
-        return URI.create(url);
+        return DistributionInstaller.parseUrl(url);
     }
 
     private static Path download(URI url, Path destination) throws IOException {
