@@ -93,20 +93,20 @@ Maven distribution in `~/.m2/wrapper/dists` and, when it is there, run its own
 `mvn`/`mvn.cmd` (or `mvnd`), so everything the Maven launcher supports works as with an
 installed Maven (`MAVEN_OPTS`, `MAVEN_ARGS`, `.mvn/jvm.config`, `.mvn/maven.config`, ...).
 
-Only the first run, which downloads and installs the distribution, differs. It is done by
-a small Java program, the same for both types and on every OS: proxies, credentials,
-checksums and unpacking behave the same everywhere (see [Using a Proxy](#using-a-proxy)),
-with no need for wget, curl, unzip or sha256sum.
+When the distribution is missing, both types use the same Java installer to download
+and unpack it. The installer handles proxies, credentials and checksums the same way
+on every OS (see [Using a Proxy](#using-a-proxy)), with no need for wget, curl, unzip
+or sha256sum.
 
-- `only-script` (the default) adds only the scripts. They carry the program as source
-  code and compile it on the first run, which needs a JDK (`javac`), found via
-  `JAVA_HOME` or the `PATH`.
+- `only-script` (the default) adds `.mvn/wrapper/DistributionInstaller.java` alongside
+  the scripts. The scripts compile this file when they need to install Maven, so they
+  need a JDK (`javac`) available via `JAVA_HOME` or `PATH`.
 
   ```shell
   mvn wrapper:wrapper -Dtype=only-script
   ```
 
-- `bin` adds the program pre-built, as the small binary file
+- `bin` adds the precompiled installer in
   `.mvn/wrapper/maven-wrapper.jar`, so a JRE (`java`) is enough. Use it where builds run
   with a JRE, if your project may contain binary files.
 
@@ -114,8 +114,12 @@ with no need for wget, curl, unzip or sha256sum.
   mvn wrapper:wrapper -Dtype=bin
   ```
 
-The type is only a matter of whether `.mvn/wrapper/maven-wrapper.jar` exists: the scripts
-use it when it is there. On Windows, `mvnw.cmd` needs PowerShell.
+The scripts use `.mvn/wrapper/maven-wrapper.jar` if present. Otherwise, they compile
+the standalone source file. On Windows, `mvnw.cmd` needs PowerShell.
+
+Commit the generated files together. When upgrading an `only-script` wrapper, make
+sure any automated update includes `.mvn/wrapper/DistributionInstaller.java` along
+with `mvnw` and `mvnw.cmd`.
 
 The `script` and `source` types, which downloaded `maven-wrapper.jar` with curl, wget,
 PowerShell or a `MavenWrapperDownloader.java`, are not supported anymore: run
@@ -316,9 +320,9 @@ locked down, as its checksums are not supported.
 
 Maven Wrapper is composed of 3 pieces:
  
-1. [maven-wrapper](./maven-wrapper/), providing the `maven-wrapper.jar` that downloads and installs the target Maven distribution
-   (its `DistributionInstaller` source is also embedded in the scripts, for the `only-script` type),
+1. [maven-wrapper](./maven-wrapper/) provides the Java installer that downloads and installs the target Maven distribution.
 
-2. [maven-wrapper-distribution](./maven-wrapper-distribution/), that provides `mvnw`/`mvnw.cmd` scripts distributions,
+2. [maven-wrapper-distribution](./maven-wrapper-distribution/) packages `mvnw` and `mvnw.cmd` with
+   `.mvn/wrapper/DistributionInstaller.java` for `only-script` or `.mvn/wrapper/maven-wrapper.jar` for `bin`.
 
-3. [maven-wrapper-plugin](./maven-wrapper-plugin/), the `wrapper` plugin to ease installing Wrapper into a project.
+3. [maven-wrapper-plugin](./maven-wrapper-plugin/) installs or updates the wrapper in a project.

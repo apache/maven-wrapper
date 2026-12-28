@@ -30,5 +30,6 @@ Maven Wrapper Jar holds a single class, `org.apache.maven.wrapper.DistributionIn
 distribution and installs it under `~/.m2/wrapper/dists`, handling proxies, credentials and checksums.
 
 The [`mvnw`/`mvnw.cmd` scripts](../maven-wrapper-distribution/) run it the first time a Maven version is needed,
-then run the `mvn`/`mvn.cmd` scripts of the installed distribution. With the `bin` type they take it from
-`.mvn/wrapper/maven-wrapper.jar`; with the `only-script` type they carry its source and compile it.
+then run the `mvn`/`mvn.cmd` scripts of the installed distribution. With `bin`, the scripts run the installer
+from `.mvn/wrapper/maven-wrapper.jar`. With `only-script`, they use `javac` to compile
+`.mvn/wrapper/DistributionInstaller.java` before running it.
