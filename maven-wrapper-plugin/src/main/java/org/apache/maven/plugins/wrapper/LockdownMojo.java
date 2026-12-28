@@ -44,7 +44,8 @@ import org.apache.maven.wrapper.DistributionInstaller;
  * wrapper refuses to run anything else.
  * <p>
  * Run it after {@code wrapper:wrapper}. The files are downloaded the way the wrapper downloads them (same
- * {@code MVNW_REPOURL}, proxy and credentials), the {@code bin} type's committed jar is taken as it is.
+ * {@code MVNW_REPOURL} or {@code MAVEN_REPO_CENTRAL}, proxy and credentials), the {@code bin} type's committed jar is
+ * taken as it is.
  *
  * @since 3.4.0
  */
@@ -76,7 +77,10 @@ public class LockdownMojo extends AbstractMojo {
             Path tmp = Files.createTempDirectory("maven-wrapper-lockdown");
             try {
                 URI distribution = distributionUrl(
-                        propertiesFile, properties.getProperty("distributionUrl"), System.getenv("MVNW_REPOURL"));
+                        propertiesFile,
+                        properties.getProperty("distributionUrl"),
+                        System.getenv("MVNW_REPOURL"),
+                        System.getenv("MAVEN_REPO_CENTRAL"));
                 String path = distribution.getPath();
                 if (path.substring(path.lastIndexOf('/') + 1).startsWith("maven-mvnd-")) {
                     getLog().warn("Not locking the mvnd distribution down: the wrapper downloads a platform specific"
@@ -114,9 +118,11 @@ public class LockdownMojo extends AbstractMojo {
 
     /**
      * The distribution URL as mvnw uses it: a path without scheme is relative to {@code .mvn/wrapper}, and
-     * {@code MVNW_REPOURL} replaces what comes before {@code /org/apache/maven/}.
+     * {@code MVNW_REPOURL} replaces what comes before {@code /org/apache/maven/}. Without it, {@code MAVEN_REPO_CENTRAL}
+     * replaces the URL of Maven Central.
      */
-    static URI distributionUrl(Path propertiesFile, String url, String mvnwRepoUrl) throws MojoExecutionException {
+    static URI distributionUrl(Path propertiesFile, String url, String mvnwRepoUrl, String mavenRepoCentral)
+            throws MojoExecutionException {
         if (url == null || url.trim().isEmpty()) {
             throw new MojoExecutionException("distributionUrl is missing in " + propertiesFile);
         }
@@ -130,8 +136,12 @@ public class LockdownMojo extends AbstractMojo {
                     .toUri();
         }
         int index = url.indexOf("/org/apache/maven/");
-        if (mvnwRepoUrl != null && !mvnwRepoUrl.isEmpty() && index > 0) {
-            return URI.create(mvnwRepoUrl.replaceFirst("/+$", "") + url.substring(index));
+        if (mvnwRepoUrl != null && !mvnwRepoUrl.isEmpty()) {
+            return URI.create(index > 0 ? mvnwRepoUrl.replaceFirst("/+$", "") + url.substring(index) : url);
+        }
+        String central = WrapperMojo.DEFAULT_REPO_URL + "/";
+        if (mavenRepoCentral != null && !mavenRepoCentral.isEmpty() && url.startsWith(central)) {
+            return URI.create(mavenRepoCentral.replaceFirst("/$", "") + "/" + url.substring(central.length()));
         }
         return URI.create(url);
     }
