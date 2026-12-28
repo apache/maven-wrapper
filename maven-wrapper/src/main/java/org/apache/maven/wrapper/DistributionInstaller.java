@@ -394,8 +394,9 @@ public final class DistributionInstaller {
         URI target;
         try {
             target = from.resolve(location);
-        } catch (IllegalArgumentException e) {
-            // without the cause: its message holds the location, which may be a signed URL
+            target.toURL(); // fails for e.g. an invalid port
+        } catch (IllegalArgumentException | MalformedURLException e) {
+            // without the cause: its message holds (parts of) the location, which may have a password or signature
             throw new HttpStatusException(code, "Invalid redirect from " + redact(from));
         }
         if (!"https".equalsIgnoreCase(target.getScheme())
