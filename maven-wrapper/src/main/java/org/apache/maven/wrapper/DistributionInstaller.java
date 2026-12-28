@@ -41,6 +41,7 @@ import java.net.PasswordAuthentication;
 import java.net.Proxy;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.net.URL;
 import java.net.URLConnection;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
@@ -421,6 +422,21 @@ public final class DistributionInstaller {
         return "https".equalsIgnoreCase(target.getScheme()) && port(origin) == 80 && port(target) == 443;
     }
 
+    /**
+     * Whether the server at {@code url} may receive the credentials. False without a URL (a SOCKS proxy asks)
+     * and for a URL that is not a valid URI: its parse error would show the password.
+     */
+    static boolean mayReceiveCredentials(URI origin, URL url) {
+        if (url == null) {
+            return false;
+        }
+        try {
+            return mayReceiveCredentials(origin, url.toURI());
+        } catch (URISyntaxException e) {
+            return false;
+        }
+    }
+
     private static int port(URI uri) {
         return uri.getPort() != -1 ? uri.getPort() : "https".equalsIgnoreCase(uri.getScheme()) ? 443 : 80;
     }
@@ -736,13 +752,7 @@ public final class DistributionInstaller {
                 }
                 boolean first = !serverAsked;
                 serverAsked = true;
-                // no URL: a SOCKS proxy asks
-                return first
-                                && getRequestingURL() != null
-                                && mayReceiveCredentials(
-                                        origin, URI.create(getRequestingURL().toString()))
-                        ? serverAuth
-                        : null;
+                return first && mayReceiveCredentials(origin, getRequestingURL()) ? serverAuth : null;
             }
         });
     }
