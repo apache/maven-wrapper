@@ -19,14 +19,12 @@ under the License.
 
 # Agent Guide for maven-wrapper
 
-This file is read by automated agents (security scanners, code
-analyzers, AI assistants) operating on this repository.
-
 ## Security
 
-Security model: [SECURITY.md](./SECURITY.md)
+Read [SECURITY.md](./SECURITY.md) and the linked threat model before reporting findings.
+Report suspected vulnerabilities privately.
 
-Agents that scan this repository should consult `SECURITY.md` and the
-threat model it links before reporting issues.
+## Regression checks
 
-Points at the Apache Maven family umbrella security model.
+Exercise the affected wrapper script in a clean project path containing spaces. Check the
+Maven version actually launched.
