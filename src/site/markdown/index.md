@@ -219,13 +219,18 @@ options:
 
 3. add a `machine <yourserver> login <username> password <password>` entry to the file
    the `NETRC` environment variable names, else to `~/.netrc` (on Windows `~/_netrc` too),
-   like curl and wget read it. It is used only when neither of the above is set.
+   like curl and wget read it. It is used only when neither of the above applies.
 
 The credentials are sent right away (so repositories that answer `404` instead of `401`
 to anonymous requests work too), and only to the scheme, host and port of the
 `distributionUrl` (or to the same host after a redirect from HTTP to HTTPS on the default
 ports): never to another host a redirect points to, e.g. a CDN. Redirects from HTTPS to
 HTTP are refused.
+
+If `MVNW_REPOURL` is set, `MVNW_USERNAME` and `MVNW_PASSWORD` are only used for its scheme,
+host and port. For a `distributionUrl` on another server, use a `.netrc` entry. If
+`MVNW_REPOURL` is not set, they are sent to the server that the `distributionUrl` of the
+project names.
 
 ## Using a Proxy
 

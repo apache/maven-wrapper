@@ -196,7 +196,8 @@ public final class DistributionInstaller {
      *   JDK default proxy selector.</li>
      *   <li>Proxy auth: from {@code settings.xml} (not encrypted), else {@code user:pass@} in the proxy env var, else
      *   {@code -Dhttps.proxyUser}/{@code -Dhttp.proxyUser}; Basic is also enabled for HTTPS tunnels then.</li>
-     *   <li>Server auth: {@code MVNW_USERNAME}/{@code MVNW_PASSWORD}, else {@code user:pass@} in the URL, else the
+     *   <li>Server auth: {@code MVNW_USERNAME}/{@code MVNW_PASSWORD} (if {@code MVNW_REPOURL} is set, only for its
+     *   scheme, host and port), else {@code user:pass@} in the URL, else the
      *   entry for the host in {@code $NETRC}, {@code ~/.netrc} or (on Windows) {@code ~/_netrc}; sent as Basic up front, and only to the scheme, host and
      *   port of the original URL (also after a redirect), or to its host after an upgrade from HTTP to HTTPS.</li>
      * </ul>
@@ -205,6 +206,10 @@ public final class DistributionInstaller {
         if (!"https".equals(url.getScheme()) && !"file".equals(url.getScheme())) {
             System.err.println("Warning: Using an insecure connection to download " + redact(url)
                     + ". Please consider using HTTPS.");
+        }
+        if (hasEnvironmentCredentials() && url.getHost() != null && !isInRepository(url, env("MVNW_REPOURL", null))) {
+            System.err.println("Warning: MVNW_USERNAME and MVNW_PASSWORD are not used for " + url.getHost()
+                    + ", they are only for the server of MVNW_REPOURL.");
         }
         url = resolveSnapshot(url, userAgent);
         log("Downloading " + redact(url) + " to " + destination);
@@ -894,10 +899,10 @@ public final class DistributionInstaller {
     }
 
     private static PasswordAuthentication serverCredentials(URI url) {
-        String user = System.getenv("MVNW_USERNAME");
-        String password = System.getenv("MVNW_PASSWORD");
-        if (user != null && !user.isEmpty() && password != null && !password.isEmpty()) {
-            return new PasswordAuthentication(user, password.toCharArray());
+        if (hasEnvironmentCredentials() && isInRepository(url, env("MVNW_REPOURL", null))) {
+            return new PasswordAuthentication(
+                    System.getenv("MVNW_USERNAME"),
+                    System.getenv("MVNW_PASSWORD").toCharArray());
         }
         if (url.getRawUserInfo() != null) {
             return credentials(url.getRawUserInfo());
@@ -912,6 +917,25 @@ public final class DistributionInstaller {
             file = home.resolve("_netrc");
         }
         return netrc(file, url.getHost());
+    }
+
+    private static boolean hasEnvironmentCredentials() {
+        String user = System.getenv("MVNW_USERNAME");
+        String password = System.getenv("MVNW_PASSWORD");
+        return user != null && !user.isEmpty() && password != null && !password.isEmpty();
+    }
+
+    /** Whether {@code url} is on the server of {@code repoUrl}, or there is no {@code repoUrl}. */
+    static boolean isInRepository(URI url, String repoUrl) {
+        if (repoUrl == null) {
+            return true;
+        }
+        try {
+            URI repository = new URI(repoUrl);
+            return repository.getScheme() != null && mayReceiveCredentials(repository, url);
+        } catch (URISyntaxException e) {
+            return false;
+        }
     }
 
     /**

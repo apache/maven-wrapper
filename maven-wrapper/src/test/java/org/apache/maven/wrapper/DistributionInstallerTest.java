@@ -42,6 +42,7 @@ import java.security.KeyStore;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -147,6 +148,20 @@ class DistributionInstallerTest {
         // URI.create would throw an exception with the password in its message
         assertFalse(DistributionInstaller.mayReceiveCredentials(origin, new URL("https://user:SEC RET@repo/b")));
         assertFalse(DistributionInstaller.mayReceiveCredentials(origin, (URL) null));
+    }
+
+    @Test
+    void environmentCredentialsAreOnlyForTheServerOfTheRepositoryUrl() {
+        URI url = URI.create("https://repo/other/apache-maven-3.9.16-bin.zip");
+        assertTrue(DistributionInstaller.isInRepository(url, null));
+        assertTrue(DistributionInstaller.isInRepository(url, "https://repo/maven-central"));
+        assertTrue(DistributionInstaller.isInRepository(url, "https://user:pw@REPO:443"));
+        assertFalse(DistributionInstaller.isInRepository(url, "https://mirror/maven-central"));
+        assertFalse(DistributionInstaller.isInRepository(url, "https://repo:8443/maven-central"));
+        assertFalse(DistributionInstaller.isInRepository(URI.create("http://repo/a"), "https://repo/a"));
+        assertFalse(DistributionInstaller.isInRepository(url, "file:///mirror"));
+        assertFalse(DistributionInstaller.isInRepository(url, "//repo"));
+        assertFalse(DistributionInstaller.isInRepository(url, "not a url"));
     }
 
     private static boolean mayReceiveCredentials(String origin, String target) {
@@ -303,8 +318,48 @@ class DistributionInstallerTest {
         assertFalse(output.contains("SEC") || output.contains("RET"), output);
     }
 
-    /** Runs the installer, which must fail, in a new JVM and returns its output. */
+    @Test
+    void environmentCredentialsAreNotSentToAnotherServerThanTheRepositoryUrl() throws Exception {
+        List<String> authHeaders = new CopyOnWriteArrayList<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            authHeaders.add(String.valueOf(exchange.getRequestHeaders().getFirst("Authorization")));
+            exchange.sendResponseHeaders(404, -1);
+            exchange.close();
+        });
+        server.start();
+        try {
+            String repository = "http://127.0.0.1:" + server.getAddress().getPort();
+            String url = repository + "/1-SNAPSHOT/apache-maven-1-SNAPSHOT-bin.zip";
+            Map<String, String> env = new LinkedHashMap<>();
+            env.put("MVNW_USERNAME", "user");
+            env.put("MVNW_PASSWORD", "SECRET");
+            env.put("MVNW_REPOURL", repository + "/maven");
+            String output = runMainWithEnvironment(env, url);
+            assertEquals(Collections.singleton("Basic dXNlcjpTRUNSRVQ="), new HashSet<>(authHeaders));
+            assertFalse(output.contains("are not used for"), output);
+
+            authHeaders.clear();
+            env.put("MVNW_REPOURL", "https://repo.invalid/maven");
+            output = runMainWithEnvironment(env, url);
+            assertEquals(Collections.singleton("null"), new HashSet<>(authHeaders));
+            assertEquals(2, output.split("are not used for 127.0.0.1", -1).length, output);
+            assertFalse(output.contains("SECRET"), output);
+        } finally {
+            server.stop(0);
+        }
+    }
+
     private String runMain(String httpsProxy, String url, String... jvmOptions) throws Exception {
+        return runMainWithEnvironment(
+                httpsProxy == null ? Collections.emptyMap() : Collections.singletonMap("https_proxy", httpsProxy),
+                url,
+                jvmOptions);
+    }
+
+    /** Runs the installer, which must fail, in a new JVM and returns its output. */
+    private String runMainWithEnvironment(Map<String, String> environment, String url, String... jvmOptions)
+            throws Exception {
         Path output = tmp.resolve("output.txt");
         List<String> command = new ArrayList<>();
         command.add(Paths.get(System.getProperty("java.home"), "bin", "java").toString());
@@ -327,10 +382,17 @@ class DistributionInstallerTest {
                 new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(output.toFile());
         Map<String, String> env = builder.environment();
         env.keySet()
-                .removeAll(Arrays.asList("HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy", "JAVA_TOOL_OPTIONS"));
-        if (httpsProxy != null) {
-            env.put("https_proxy", httpsProxy);
-        }
+                .removeAll(Arrays.asList(
+                        "HTTPS_PROXY",
+                        "https_proxy",
+                        "NO_PROXY",
+                        "no_proxy",
+                        "JAVA_TOOL_OPTIONS",
+                        "NETRC",
+                        "MVNW_USERNAME",
+                        "MVNW_PASSWORD",
+                        "MVNW_REPOURL"));
+        env.putAll(environment);
         env.put("MVNW_VERBOSE", "true"); // with stack traces
         Process process = builder.start();
         assertTrue(process.waitFor(60, TimeUnit.SECONDS));
