@@ -24,11 +24,7 @@ Contributing to [Apache Maven Wrapper](https://maven.apache.org/tools/wrapper/)
 [![Jenkins tests](https://img.shields.io/jenkins/t/https/ci-maven.apache.org/job/Maven/job/maven-box/job/maven-wrapper/job/master.svg)][test-results]
 
 
-You have found a bug, or you have an idea for a cool new feature? Contributing
-code is a great way to give something back to the open source community. Before
-you dig right into the code, there are a few guidelines that we need
-contributors to follow so that we can have a chance of keeping on top of
-things.
+See [AGENTS.md](AGENTS.md) for project-specific regression checks.
 
 Getting Started
 ---------------
