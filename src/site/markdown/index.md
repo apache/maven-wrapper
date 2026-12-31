@@ -264,8 +264,10 @@ other HTTP errors (e.g. `401`, `404`) are not.
 
 ## Specifying Maven Distribution Base Path
 
-The environment variable `MAVEN_USER_HOME` can be set to the path which will be used by the wrapper as the base of the Maven distro installation.
-By default, the wrapper uses the `$HOME/.m2` as the base directory for installation.
+The environment variable `MAVEN_WRAPPER_HOME` can be set to the base directory for wrapper installations.
+The wrapper falls back to `MAVEN_USER_HOME` for compatibility, then to `$HOME/.m2`.
+When both variables are set, `MAVEN_WRAPPER_HOME` takes precedence. Distributions are stored under
+`wrapper/dists` within the selected directory.
 
 See https://github.com/takari/maven-wrapper/issues/17
 

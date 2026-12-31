@@ -96,7 +96,9 @@ $distributionUrlName = $distributionUrl -replace '^.*[\\/]',''
 $distributionUrlNameMain = $distributionUrlName -replace '\.[^.]*$','' -replace '-bin$',''
 
 $MAVEN_M2_PATH = "$HOME/.m2"
-if ($env:MAVEN_USER_HOME) {
+if ($env:MAVEN_WRAPPER_HOME) {
+  $MAVEN_M2_PATH = "$env:MAVEN_WRAPPER_HOME"
+} elseif ($env:MAVEN_USER_HOME) {
   $MAVEN_M2_PATH = "$env:MAVEN_USER_HOME"
 }
 
