@@ -28,11 +28,15 @@ import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
 import java.util.Properties;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 
 import org.apache.maven.Maven;
 import org.apache.maven.execution.MavenSession;
@@ -40,8 +44,6 @@ import org.apache.maven.plugin.AbstractMojo;
 import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
-import org.codehaus.plexus.archiver.UnArchiver;
-import org.codehaus.plexus.components.io.fileselectors.FileSelector;
 import org.eclipse.aether.RepositorySystem;
 import org.eclipse.aether.RepositorySystemSession;
 import org.eclipse.aether.artifact.Artifact;
@@ -224,9 +226,6 @@ public class WrapperMojo extends AbstractMojo {
     @Inject
     private RepositorySystem repositorySystem;
 
-    @Inject
-    private Map<String, UnArchiver> unarchivers;
-
     @Override
     public void execute() throws MojoExecutionException {
         final Path baseDir = Paths.get(session.getRequest().getBaseDirectory());
@@ -325,16 +324,51 @@ public class WrapperMojo extends AbstractMojo {
         }
     }
 
-    private void unpack(Artifact artifact, Path targetFolder) {
-        UnArchiver unarchiver = unarchivers.get(WRAPPER_DISTRIBUTION_EXTENSION);
-        unarchiver.setDestDirectory(targetFolder.toFile());
-        unarchiver.setSourceFile(artifact.getFile());
-        if (!includeDebugScript) {
-            unarchiver.setFileSelectors(
-                    new FileSelector[] {fileInfo -> !fileInfo.getName().contains("Debug")});
+    private void unpack(Artifact artifact, Path targetFolder) throws MojoExecutionException {
+        try (ZipFile zip = new ZipFile(artifact.getFile())) {
+            Path root = targetFolder.toRealPath();
+            for (ZipEntry entry : Collections.list(zip.entries())) {
+                String name = entry.getName();
+                if (entry.isDirectory() || !includeDebugScript && name.contains("Debug")) {
+                    continue;
+                }
+                Path target = resolveInside(root, name);
+                try (InputStream in = zip.getInputStream(entry)) {
+                    Files.copy(in, target, StandardCopyOption.REPLACE_EXISTING);
+                }
+                target.toFile().setLastModified(entry.getTime());
+
+                // java.util.zip does not expose the file modes
+                PosixFileAttributeView posix = Files.getFileAttributeView(target, PosixFileAttributeView.class);
+                if (posix != null) {
+                    boolean script = name.equals("mvnw") || name.equals("mvnwDebug");
+                    posix.setPermissions(PosixFilePermissions.fromString(script ? "rwxr-xr-x" : "rw-r--r--"));
+                }
+            }
+        } catch (IOException e) {
+            throw new MojoExecutionException("Cannot unpack " + artifact + ": " + e.getMessage(), e);
         }
-        unarchiver.extract();
         getLog().info("Unpacked " + buffer().strong(distributionType) + " type wrapper distribution " + artifact);
+    }
+
+    /**
+     * Resolves the file to write and creates its parent directories. Symbolic links are followed, so that a linked
+     * <code>mvnw</code> is updated instead of replaced, but they must not lead out of the project.
+     */
+    private static Path resolveInside(Path root, String name) throws IOException {
+        Path target = root.resolve(name).normalize();
+        if (target.startsWith(root)) {
+            if (!Files.isDirectory(target.getParent())) {
+                Files.createDirectories(target.getParent());
+            }
+            target = Files.exists(target)
+                    ? target.toRealPath()
+                    : target.getParent().toRealPath().resolve(target.getFileName());
+        }
+        if (!target.startsWith(root)) {
+            throw new IOException(name + " is outside of the target directory " + root);
+        }
+        return target;
     }
 
     /**
