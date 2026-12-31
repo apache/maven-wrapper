@@ -240,6 +240,14 @@ The Maven distribution is downloaded through a proxy taken from, in this order:
    `https_proxy=http://user:password@proxy.example.com:3128`,
 4. the proxy settings of the operating system.
 
+The wrapper talks to an HTTP proxy without TLS; the download itself stays encrypted when
+the `distributionUrl` is HTTPS. So a proxy URL that starts with `https://` in an
+environment variable, which curl would connect to with TLS, is not supported: the wrapper
+stops with an error instead of contacting that proxy without encryption, and does not
+send the credentials of that URL to a proxy configured elsewhere. Give the `http://` or
+`socks5://` URL of the proxy instead. The `<protocol>` of a `settings.xml` proxy does not
+select TLS either, as in Maven.
+
 Proxy credentials come from the `username`/`password` of the `settings.xml` proxy, the
 proxy URL in the environment variable, or the `https.proxyUser`/`https.proxyPassword`
 (or `http.*`) system properties. They are sent once, so a wrong password cannot lock the

@@ -238,32 +238,7 @@ class DistributionInstallerTest {
     void snapshotMetadataIsRequestedWithProxyCredentials() throws Exception {
         List<String> requests = new CopyOnWriteArrayList<>();
         try (ServerSocket proxy = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))) {
-            Thread thread = new Thread(() -> {
-                while (true) {
-                    try (Socket socket = proxy.accept()) {
-                        BufferedReader in = new BufferedReader(
-                                new InputStreamReader(socket.getInputStream(), StandardCharsets.ISO_8859_1));
-                        String request = in.readLine();
-                        String auth = null;
-                        for (String line; (line = in.readLine()) != null && !line.isEmpty(); ) {
-                            if (line.regionMatches(true, 0, "Proxy-Authorization: ", 0, 21)) {
-                                auth = line.substring(line.indexOf(' ') + 1);
-                            }
-                        }
-                        requests.add(request + " " + auth);
-                        String status = auth == null
-                                ? "407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm=\"proxy\""
-                                : "502 Bad Gateway";
-                        socket.getOutputStream()
-                                .write(("HTTP/1.1 " + status + "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
-                                        .getBytes(StandardCharsets.ISO_8859_1));
-                    } catch (IOException e) {
-                        return; // closed
-                    }
-                }
-            });
-            thread.setDaemon(true);
-            thread.start();
+            startProxyAskingForCredentials(proxy, requests);
 
             runMain(
                     "http://user:pw@127.0.0.1:" + proxy.getLocalPort(),
@@ -301,6 +276,82 @@ class DistributionInstallerTest {
         String output = runMain("http://user:SEC^RET@127.0.0.1:1", "https://repo.invalid/x.zip");
         assertTrue(output.contains("The proxy environment variable is not a valid URL"), output);
         assertFalse(output.contains("SEC") || output.contains("RET"), output);
+    }
+
+    /** In a new JVM, for the environment. */
+    @Test
+    void proxyWithHttpsSchemeInEnvironmentIsRejected() throws Exception {
+        AtomicInteger connections = new AtomicInteger();
+        String output;
+        try (ServerSocket proxy = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))) {
+            Thread thread = new Thread(() -> {
+                while (true) {
+                    try (Socket socket = proxy.accept()) {
+                        connections.incrementAndGet();
+                    } catch (IOException e) {
+                        return; // closed
+                    }
+                }
+            });
+            thread.setDaemon(true);
+            thread.start();
+
+            output = runMain("HTTPS://user:SECRET@127.0.0.1:" + proxy.getLocalPort(), "https://repo.invalid/x.zip");
+        }
+        assertTrue(output.contains("Error: The https_proxy (or HTTPS_PROXY) environment variable has an"), output);
+        assertFalse(output.contains("SECRET") || output.contains("retrying"), output);
+        assertEquals(0, connections.get());
+    }
+
+    /** In a new JVM, for the environment. */
+    @Test
+    void credentialsOfHttpsProxyInEnvironmentAreNotUsed() throws Exception {
+        List<String> requests = new CopyOnWriteArrayList<>();
+        try (ServerSocket proxy = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))) {
+            startProxyAskingForCredentials(proxy, requests);
+            Files.createDirectories(tmp.resolve(".m2"));
+            Files.write(
+                    tmp.resolve(".m2").resolve("settings.xml"),
+                    ("<settings><proxies><proxy><host>127.0.0.1</host><port>" + proxy.getLocalPort()
+                                    + "</port></proxy></proxies></settings>")
+                            .getBytes(StandardCharsets.UTF_8));
+
+            runMain("https://user:pw@127.0.0.1:1", "https://repo.invalid/x.zip");
+        }
+        assertFalse(requests.isEmpty());
+        for (String request : requests) {
+            assertEquals("CONNECT repo.invalid:443 HTTP/1.1 null", request);
+        }
+    }
+
+    /** Records {@code <request line> <Proxy-Authorization or null>} and answers 407 without credentials, else 502. */
+    private static void startProxyAskingForCredentials(ServerSocket proxy, List<String> requests) {
+        Thread thread = new Thread(() -> {
+            while (true) {
+                try (Socket socket = proxy.accept()) {
+                    BufferedReader in = new BufferedReader(
+                            new InputStreamReader(socket.getInputStream(), StandardCharsets.ISO_8859_1));
+                    String request = in.readLine();
+                    String auth = null;
+                    for (String line; (line = in.readLine()) != null && !line.isEmpty(); ) {
+                        if (line.regionMatches(true, 0, "Proxy-Authorization: ", 0, 21)) {
+                            auth = line.substring(line.indexOf(' ') + 1);
+                        }
+                    }
+                    requests.add(request + " " + auth);
+                    String status = auth == null
+                            ? "407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm=\"proxy\""
+                            : "502 Bad Gateway";
+                    socket.getOutputStream()
+                            .write(("HTTP/1.1 " + status + "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                                    .getBytes(StandardCharsets.ISO_8859_1));
+                } catch (IOException e) {
+                    return; // closed
+                }
+            }
+        });
+        thread.setDaemon(true);
+        thread.start();
     }
 
     /** Runs the installer, which must fail, in a new JVM and returns its output. */
