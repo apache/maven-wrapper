@@ -45,7 +45,7 @@ under the License.
             </arguments>
             <environmentVariables>
               <MVNW_VERBOSE>true</MVNW_VERBOSE>
-              <MAVEN_REPO_CENTRAL>@mrm.repository.url@/</MAVEN_REPO_CENTRAL>
+              <MAVEN_REPO_CENTRAL>${repoCentralWithPassword}/</MAVEN_REPO_CENTRAL>
               <HOME>${project.build.directory}</HOME>
               <USERPROFILE>${project.build.directory}</USERPROFILE>
             </environmentVariables>

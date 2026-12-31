@@ -200,9 +200,10 @@ if [ -d "$MAVEN_HOME" ]; then
   exec_maven "$@"
 fi
 
+# do not print distributionUrl: it may contain a password, only the installer redacts it
 case "${distributionUrl-}" in
 *?.zip) ;;
-*) die "distributionUrl is not valid, must end with .zip, but found '${distributionUrl-}'" ;;
+*) die "distributionUrl is not valid, must end with .zip" ;;
 esac
 
 # a checksum of the -bin.zip cannot match the platform specific mvnd zip that is downloaded instead
@@ -243,7 +244,6 @@ verify_wrapper_sum() {
 # Download and install with the same Java code for every wrapper type and OS: proxy, auth, checksum and
 # unpack behave the same everywhere, with no need for wget, curl, unzip or sha256sum
 verbose "Couldn't find MAVEN_HOME, downloading and installing it ..."
-verbose "Downloading from: $distributionUrl"
 clean() { :; }
 wrapperJar="$scriptDir/.mvn/wrapper/maven-wrapper.jar"
 if [ -f "$wrapperJar" ]; then

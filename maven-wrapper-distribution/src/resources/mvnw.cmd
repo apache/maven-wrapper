@@ -127,8 +127,9 @@ if (Test-Path -Path "$MAVEN_HOME" -PathType Container) {
   exit $?
 }
 
+# do not print distributionUrl: it may contain a password, only the installer redacts it
 if (! $distributionUrlNameMain -or ($distributionUrlName -eq $distributionUrlNameMain)) {
-  Write-Error "distributionUrl is not valid, must end with .zip, but found $distributionUrl"
+  Write-Error "distributionUrl is not valid, must end with .zip"
 }
 
 # a checksum of the -bin.zip cannot match the platform specific mvnd zip that is downloaded instead
@@ -159,7 +160,6 @@ if (!$JAVACMD -or !(Get-Command $JAVACMD -ErrorAction SilentlyContinue)) {
 # Download and install with the same Java code for every wrapper type and OS: proxy, auth, checksum and
 # unpack behave the same everywhere
 Write-Verbose "Couldn't find MAVEN_HOME, downloading and installing it ..."
-Write-Verbose "Downloading from: $distributionUrl"
 $TMP_DOWNLOAD_DIR = $null
 try {
   $wrapperJar = "$scriptDir/.mvn/wrapper/maven-wrapper.jar"

@@ -27,3 +27,5 @@ assert props.distributionUrl.startsWith('https://repo.maven.apache.org/maven2/')
 // ...but mvnw downloads from MAVEN_REPO_CENTRAL
 assert log.contains('Downloading ' + mrmRepositoryUrl + '/org/apache/maven/apache-maven/3.9.9/apache-maven-3.9.9-bin.zip to ')
 assert log.contains('Apache Maven 3.9.9')
+// ...without printing the password
+assert !log.contains('SECRET')
