@@ -55,7 +55,17 @@ if ($env:MVNW_VERBOSE -eq "true") {
 }
 
 # calculate distributionUrl, requires .mvn/wrapper/maven-wrapper.properties
-$distributionUrl = (Get-Content -Raw "$scriptDir/.mvn/wrapper/maven-wrapper.properties" | ConvertFrom-StringData).distributionUrl
+# Match the shell wrapper: later definitions override earlier ones.
+$wrapperProperties = @{}
+Get-Content "$scriptDir/.mvn/wrapper/maven-wrapper.properties" | ForEach-Object {
+  if ($_ -notmatch '^\s*([#!]|$)') {
+    $entry = ConvertFrom-StringData -StringData $_
+    foreach ($key in $entry.Keys) {
+      $wrapperProperties[$key] = $entry[$key]
+    }
+  }
+}
+$distributionUrl = $wrapperProperties.distributionUrl
 if (!$distributionUrl) {
   Write-Error "cannot read distributionUrl property in $scriptDir/.mvn/wrapper/maven-wrapper.properties"
 }
@@ -133,7 +143,6 @@ if (! $distributionUrlNameMain -or ($distributionUrlName -eq $distributionUrlNam
 }
 
 # a checksum of the -bin.zip cannot match the platform specific mvnd zip that is downloaded instead
-$wrapperProperties = Get-Content -Raw "$scriptDir/.mvn/wrapper/maven-wrapper.properties" | ConvertFrom-StringData
 $distributionSha256Sum = $wrapperProperties.distributionSha256Sum
 $distributionSha512Sum = $wrapperProperties.distributionSha512Sum
 if (($distributionSha256Sum -or $distributionSha512Sum) -and $USE_MVND) {
