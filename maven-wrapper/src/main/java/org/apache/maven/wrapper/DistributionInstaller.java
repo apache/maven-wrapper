@@ -193,7 +193,9 @@ public final class DistributionInstaller {
      * <ul>
      *   <li>Proxy: {@code -Dhttp(s).proxyHost}, else the first active proxy of {@code ~/.m2/settings.xml}, else
      *   {@code https_proxy}/{@code HTTPS_PROXY}/{@code http_proxy} and {@code no_proxy}/{@code NO_PROXY}, else the
-     *   JDK default proxy selector.</li>
+     *   JDK default proxy selector. The connection to the proxy itself is never encrypted: a proxy URL with the
+     *   scheme {@code https} in the environment is rejected and its credentials are not used, and the
+     *   {@code <protocol>} of a {@code settings.xml} proxy does not select TLS, as in Maven.</li>
      *   <li>Proxy auth: from {@code settings.xml} (not encrypted), else {@code user:pass@} in the proxy env var, else
      *   {@code -Dhttps.proxyUser}/{@code -Dhttp.proxyUser}; Basic is also enabled for HTTPS tunnels then.</li>
      *   <li>Server auth: {@code MVNW_USERNAME}/{@code MVNW_PASSWORD}, else {@code user:pass@} in the URL, else the
@@ -687,6 +689,13 @@ public final class DistributionInstaller {
         if (isNoProxy(uri.getHost(), env("no_proxy", "NO_PROXY"))) {
             return Proxy.NO_PROXY;
         }
+        if ("https".equalsIgnoreCase(proxy.getScheme())) {
+            // curl would use TLS to such a proxy, the JDK cannot: do not fall back to plain HTTP silently
+            throw new IllegalArgumentException("The "
+                    + ("https".equals(scheme) ? "https_proxy (or HTTPS_PROXY)" : "http_proxy")
+                    + " environment variable has an https:// URL: a TLS connection to the proxy is not supported."
+                    + " Use the http:// or socks5:// URL of the proxy.");
+        }
         boolean socks = proxy.getScheme().startsWith("socks");
         // curl's default proxy port
         int port = proxy.getPort() != -1 ? proxy.getPort() : 1080;
@@ -768,6 +777,7 @@ public final class DistributionInstaller {
         for (String scheme : new String[] {"https", "http"}) {
             URI proxy = proxyFromEnv(scheme);
             if (proxy != null
+                    && !"https".equalsIgnoreCase(proxy.getScheme()) // not supported, see proxyFor
                     && proxy.getRawUserInfo() != null
                     && (proxyHost == null || sameHost(proxy.getHost(), proxyHost))) {
                 return credentials(proxy.getRawUserInfo());
