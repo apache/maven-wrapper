@@ -36,12 +36,17 @@
 @SET __MVNW_ERROR__=
 @SET __MVNW_PSMODULEP_SAVE=%PSModulePath%
 @SET PSModulePath=
-@FOR /F "usebackq tokens=1* delims==" %%A IN (`powershell -noprofile "& {$scriptDir='%~dp0'; $script='%__MVNW_ARG0_NAME__%'; icm -ScriptBlock ([Scriptblock]::Create((Get-Content -Raw '%~f0'))) -NoNewScope}"`) DO @(
+@REM the paths go through the environment: in the command line, an apostrophe would end the PowerShell string
+@SET "__MVNW_DIR__=%~dp0"
+@SET "__MVNW_FILE__=%~f0"
+@FOR /F "usebackq tokens=1* delims==" %%A IN (`powershell -noprofile "& {$scriptDir=$env:__MVNW_DIR__; $script=$env:__MVNW_ARG0_NAME__; icm -ScriptBlock ([Scriptblock]::Create((Get-Content -Raw -LiteralPath $env:__MVNW_FILE__))) -NoNewScope}"`) DO @(
   IF "%%A"=="MVN_CMD" (set __MVNW_CMD__=%%B) ELSE IF "%%B"=="" (echo %%A) ELSE (echo %%A=%%B)
 )
 @SET PSModulePath=%__MVNW_PSMODULEP_SAVE%
 @SET __MVNW_PSMODULEP_SAVE=
 @SET __MVNW_ARG0_NAME__=
+@SET __MVNW_DIR__=
+@SET __MVNW_FILE__=
 @SET MVNW_USERNAME=
 @SET MVNW_PASSWORD=
 @IF NOT "%__MVNW_CMD__%"=="" ("%__MVNW_CMD__%" %*)
@@ -55,7 +60,7 @@ if ($env:MVNW_VERBOSE -eq "true") {
 }
 
 # calculate distributionUrl, requires .mvn/wrapper/maven-wrapper.properties
-$distributionUrl = (Get-Content -Raw "$scriptDir/.mvn/wrapper/maven-wrapper.properties" | ConvertFrom-StringData).distributionUrl
+$distributionUrl = (Get-Content -Raw -LiteralPath "$scriptDir/.mvn/wrapper/maven-wrapper.properties" | ConvertFrom-StringData).distributionUrl
 if (!$distributionUrl) {
   Write-Error "cannot read distributionUrl property in $scriptDir/.mvn/wrapper/maven-wrapper.properties"
 }
@@ -100,12 +105,12 @@ if ($env:MAVEN_USER_HOME) {
   $MAVEN_M2_PATH = "$env:MAVEN_USER_HOME"
 }
 
-if (-not (Test-Path -Path $MAVEN_M2_PATH)) {
+if (-not (Test-Path -LiteralPath $MAVEN_M2_PATH)) {
     New-Item -Path $MAVEN_M2_PATH -ItemType Directory | Out-Null
 }
 
 # @(...)[0]: Target is $null (not a link, or the system profile under WOW64), a string or an array
-$m2LinkTarget = @((Get-Item -Path $MAVEN_M2_PATH -Force).Target)[0]
+$m2LinkTarget = @((Get-Item -LiteralPath $MAVEN_M2_PATH -Force).Target)[0]
 if ($m2LinkTarget) {
   $MAVEN_WRAPPER_DISTS = "$m2LinkTarget/wrapper/dists"
 } else {
@@ -121,7 +126,7 @@ foreach ($c in $distributionUrl.ToCharArray()) {
 $MAVEN_HOME_NAME = '{0:x}' -f $MAVEN_HOME_HASH
 $MAVEN_HOME = "$MAVEN_HOME_PARENT/$MAVEN_HOME_NAME"
 
-if (Test-Path -Path "$MAVEN_HOME" -PathType Container) {
+if (Test-Path -LiteralPath "$MAVEN_HOME" -PathType Container) {
   Write-Verbose "found existing MAVEN_HOME at $MAVEN_HOME"
   Write-Output "MVN_CMD=$MAVEN_HOME/bin/$MVN_CMD"
   exit $?
@@ -133,7 +138,7 @@ if (! $distributionUrlNameMain -or ($distributionUrlName -eq $distributionUrlNam
 }
 
 # a checksum of the -bin.zip cannot match the platform specific mvnd zip that is downloaded instead
-$wrapperProperties = Get-Content -Raw "$scriptDir/.mvn/wrapper/maven-wrapper.properties" | ConvertFrom-StringData
+$wrapperProperties = Get-Content -Raw -LiteralPath "$scriptDir/.mvn/wrapper/maven-wrapper.properties" | ConvertFrom-StringData
 $distributionSha256Sum = $wrapperProperties.distributionSha256Sum
 $distributionSha512Sum = $wrapperProperties.distributionSha512Sum
 if (($distributionSha256Sum -or $distributionSha512Sum) -and $USE_MVND) {
@@ -163,13 +168,13 @@ Write-Verbose "Couldn't find MAVEN_HOME, downloading and installing it ..."
 $TMP_DOWNLOAD_DIR = $null
 try {
   $wrapperJar = "$scriptDir/.mvn/wrapper/maven-wrapper.jar"
-  if (Test-Path -Path $wrapperJar -PathType Leaf) {
+  if (Test-Path -LiteralPath $wrapperJar -PathType Leaf) {
     # bin type: the installer comes pre-built, java is enough
     # PSModulePath is cleared above, so Get-FileHash is not loaded on demand
     Import-Module $PSHOME\Modules\Microsoft.PowerShell.Utility -Function Get-FileHash
     foreach ($bits in @('256', '512')) {
       $expected = $wrapperProperties["wrapperSha${bits}Sum"]
-      if ($expected -and ((Get-FileHash $wrapperJar -Algorithm "SHA$bits").Hash.ToLower() -ne $expected.ToLower())) {
+      if ($expected -and ((Get-FileHash -LiteralPath $wrapperJar -Algorithm "SHA$bits").Hash.ToLower() -ne $expected.ToLower())) {
         Write-Error "Error: Failed to validate Maven wrapper SHA-$bits, your Maven wrapper might be compromised.`nInvestigate, or replace $wrapperJar by running 'mvn wrapper:wrapper' and 'mvn wrapper:lockdown'.`nIf you updated the Maven wrapper, you need to update the specified wrapperSha${bits}Sum property."
       }
     }
