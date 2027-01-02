@@ -115,7 +115,8 @@ trim() {
   #   Needed for removing poorly interpreted newline sequences when running in more
   #   exotic environments such as mingw bash on Windows.
   # Also drops java.util.Properties escapes (https\://...), as written by Properties.store.
-  printf "%s" "${1}" | tr -d '[:space:]' | sed 's/\\\(.\)/\1/g'
+  # The newline is for sed: without one, Solaris sed prints nothing or fails.
+  printf '%s\n' "$(printf "%s" "${1}" | tr -d '[:space:]')" | sed 's/\\\(.\)/\1/g'
 }
 
 scriptDir="$(dirname "$0")"
