@@ -87,10 +87,11 @@ import org.xml.sax.InputSource;
 /**
  * Downloads and installs a Maven or mvnd distribution: the one place where the wrapper talks to the network.
  * <p>
- * This is a single self-contained source file (Java 8, JDK classes only). It is compiled into
- * {@code maven-wrapper.jar}, and the build also embeds it verbatim into the {@code only-script} {@code mvnw} and
- * {@code mvnw.cmd}, which compile and run it with {@link #main(String[])}. So every wrapper type and every OS
- * downloads with the same proxy, authentication, redirect, checksum and unpack behaviour.
+ * This is a single self-contained source file (Java 8, JDK classes only). The {@code bin} distribution
+ * includes the compiled installer in {@code maven-wrapper.jar}. The {@code only-script} distribution
+ * includes {@code .mvn/wrapper/DistributionInstaller.java}, which {@code mvnw} and {@code mvnw.cmd}
+ * compile when needed. Both types call {@link #main(String[])} on every OS, so proxy, authentication,
+ * redirect, checksum and unpack behaviour is the same everywhere.
  */
 public final class DistributionInstaller {
     private static final boolean VERBOSE = Boolean.parseBoolean(System.getenv("MVNW_VERBOSE"));
@@ -107,7 +108,7 @@ public final class DistributionInstaller {
     private DistributionInstaller() {}
 
     /**
-     * Entry point used by the {@code only-script} wrapper.
+     * Entry point used by both wrapper types.
      *
      * @param args {@code <distributionUrl> <mavenHome> <mvnCmd> <wrapperVersion>
      *     [distributionSha256Sum=<hex>] [distributionSha512Sum=<hex>]}

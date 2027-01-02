@@ -33,14 +33,14 @@ The scripts work like this:
 Apache Maven Wrapper Distribution Types
 -----
 
-Both types install the same `mvnw`/`mvnw.cmd` scripts. They differ only in where the download program
-comes from:
+Both types install the same `mvnw` and `mvnw.cmd` scripts. They package the Java installer differently.
 
-- **only-script** _(default)_: the program is embedded in the scripts as Java source and compiled on the
-first download, so it needs a JDK (`javac`) then. Only the wrapper scripts are added to the project.
+- **only-script** _(default)_ adds `.mvn/wrapper/DistributionInstaller.java` to the project.
+  The scripts compile it with a JDK (`javac`) when they need to install Maven.
+  Commit the source file together with the wrapper scripts.
 
-- **bin**: the program comes pre-built as `.mvn/wrapper/maven-wrapper.jar`, so a JRE (`java`) is enough.
-The downside is that the project will contain a binary file in the source control management system.
+- **bin** adds the precompiled installer in `.mvn/wrapper/maven-wrapper.jar`, so a JRE (`java`) is enough.
+  Commit the JAR together with the wrapper scripts.
 
 The `script` and `source` types are not supported anymore: `wrapper:wrapper` fails for them and asks to
 switch to `only-script` (or `bin`). The `alwaysDownload` and `alwaysUnpack` parameters are ignored.

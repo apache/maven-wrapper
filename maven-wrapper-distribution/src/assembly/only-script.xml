@@ -28,6 +28,11 @@ under the License.
   <includeBaseDirectory>false</includeBaseDirectory>
   <files>
     <file>
+      <source>target/scripts/.mvn/wrapper/DistributionInstaller.java</source>
+      <outputDirectory>.mvn/wrapper</outputDirectory>
+      <filtered>false</filtered>
+    </file>
+    <file>
       <source>target/scripts/mvnw.cmd</source>
       <outputDirectory>.</outputDirectory>
       <lineEnding>dos</lineEnding>

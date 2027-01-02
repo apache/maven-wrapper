@@ -102,7 +102,8 @@ public class WrapperMojo extends AbstractMojo {
      *
      * <dl>
      *   <dt>only-script (default)</dt>
-     *   <dd>only the mvnw/mvnw.cmd scripts: they compile the downloader they contain, which needs a JDK - since 3.2.0</dd>
+     *   <dd>the mvnw/mvnw.cmd scripts and the downloader source in {@code .mvn/wrapper/DistributionInstaller.java};
+     *       the scripts compile it on the first run, which needs a JDK (since 3.2.0; source file since 3.4.1)</dd>
      *   <dt>bin</dt>
      *   <dd>the same scripts, plus the downloader pre-built in .mvn/wrapper/maven-wrapper.jar, so a JRE is enough</dd>
      * </dl>
@@ -297,6 +298,7 @@ public class WrapperMojo extends AbstractMojo {
                 Files.deleteIfExists(file);
             }
             Files.deleteIfExists(wrapperDir.resolve("MavenWrapperDownloader.java"));
+            Files.deleteIfExists(wrapperDir.resolve("DistributionInstaller.java"));
             Files.deleteIfExists(wrapperDir.resolve("maven-wrapper.jar"));
         } catch (IOException ioe) {
             throw new MojoExecutionException(ioe.getMessage(), ioe);
